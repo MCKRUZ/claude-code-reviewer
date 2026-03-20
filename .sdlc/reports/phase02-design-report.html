@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phase 2: Design — claude-code-reviewer</title>
+  <style>
+    :root {
+      --bg:            #0f172a;
+      --surface:       #1e293b;
+      --border:        #334155;
+      --text:          #f1f5f9;
+      --muted:         #94a3b8;
+      --accent:        #3b82f6;
+      --green:         #22c55e;
+      --purple:        #a855f7;
+      --sidebar-w:     240px;
+      --r-sm:          6px;
+      --r-md:          10px;
+      --r-lg:          16px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; font-size: 16px; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ── HEADER ─────────────────────────────────────────────── */
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 2px 16px rgba(0,0,0,.4);
+    }
+    .site-header-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem; height: 64px;
+      max-width: 1440px; margin: 0 auto; gap: 1rem;
+    }
+    .header-left  { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+    .header-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
+
+    .project-icon {
+      width: 36px; height: 36px; border-radius: var(--r-sm);
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+    .project-name {
+      font-size: 1rem; font-weight: 700; color: var(--text);
+      letter-spacing: -0.02em; white-space: nowrap;
+    }
+    .project-name span { color: var(--muted); font-weight: 400; }
+    .header-divider { width: 1px; height: 28px; background: var(--border); flex-shrink: 0; }
+    .phase-label {
+      font-size: 0.8125rem; font-weight: 600; color: #cbd5e1;
+      letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+    }
+    .meta-chip {
+      display: inline-flex; align-items: center; gap: 0.375rem;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
+      padding: 0.25rem 0.75rem; font-size: 0.75rem; color: var(--muted); white-space: nowrap;
+    }
+    .meta-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: #475569; }
+    .gate-badge {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      background: var(--green); color: #fff; border-radius: 999px;
+      padding: 0.3rem 1rem; font-size: 0.75rem; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+      box-shadow: 0 0 0 3px rgba(34,197,94,.25);
+    }
+
+    /* ── LAYOUT ─────────────────────────────────────────────── */
+    .layout { display: flex; max-width: 1440px; margin: 0 auto; min-height: calc(100vh - 64px); }
+
+    .sidebar {
+      width: var(--sidebar-w); flex-shrink: 0;
+      position: sticky; top: 64px; height: calc(100vh - 64px);
+      overflow-y: auto; background: var(--surface);
+      border-right: 1px solid var(--border); padding: 1.5rem 0;
+    }
+    .sidebar-section-label {
+      padding: 0 1.25rem 0.5rem;
+      font-size: 0.6875rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+    }
+    .sidebar-nav { list-style: none; }
+    .sidebar-nav li a {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.45rem 1.25rem; font-size: 0.8125rem; color: #94a3b8;
+      border-left: 3px solid transparent; transition: all 0.15s;
+    }
+    .sidebar-nav li a:hover {
+      color: var(--text); background: rgba(255,255,255,.04);
+      border-left-color: var(--accent); text-decoration: none;
+    }
+    .sidebar-nav li a .nav-icon { font-size: 0.875rem; opacity: 0.7; }
+    .sidebar-divider { height: 1px; background: var(--border); margin: 1rem 0; }
+
+    .main-content { flex: 1; min-width: 0; padding: 2.5rem 2rem; }
+
+    /* ── SECTIONS ────────────────────────────────────────────── */
+    .report-section {
+      background: var(--surface); border-radius: var(--r-lg);
+      border: 1px solid var(--border); margin-bottom: 2rem; overflow: hidden;
+      box-shadow: 0 4px 24px rgba(0,0,0,.25);
+    }
+    .section-header {
+      display: flex; align-items: center; gap: 0.875rem;
+      padding: 1.25rem 1.75rem; border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,.03);
+    }
+    .section-icon-wrapper {
+      width: 38px; height: 38px; border-radius: var(--r-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.125rem; flex-shrink: 0;
+    }
+    .section-icon-wrapper.blue   { background: rgba(59,130,246,.18); }
+    .section-icon-wrapper.green  { background: rgba(34,197,94,.18); }
+    .section-icon-wrapper.purple { background: rgba(168,85,247,.18); }
+    .section-icon-wrapper.orange { background: rgba(249,115,22,.18); }
+    .section-icon-wrapper.indigo { background: rgba(99,102,241,.18); }
+    .section-title { font-size: 1.125rem; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+    .section-subtitle { font-size: 0.8rem; color: var(--muted); margin-top: 0.125rem; }
+    .section-body { padding: 1.75rem; }
+
+    /* ── STAT CARDS ──────────────────────────────────────────── */
+    .stat-row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    .stat-card {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 1rem 1.25rem; flex: 1; min-width: 110px;
+    }
+    .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--text); letter-spacing: -0.03em; }
+    .stat-label { font-size: 0.75rem; color: var(--muted); margin-top: 0.1rem; font-weight: 500; }
+
+    /* ── CALLOUTS ────────────────────────────────────────────── */
+    .callout {
+      border-radius: var(--r-md); padding: 1.125rem 1.375rem;
+      margin-bottom: 1.25rem; display: flex; gap: 0.875rem; align-items: flex-start;
+    }
+    .callout.purple { background: rgba(168,85,247,.1);  border: 1px solid rgba(168,85,247,.35); }
+    .callout.blue   { background: rgba(59,130,246,.1);  border: 1px solid rgba(59,130,246,.35); }
+    .callout.orange { background: rgba(249,115,22,.1);  border: 1px solid rgba(249,115,22,.35); }
+    .callout.green  { background: rgba(34,197,94,.1);   border: 1px solid rgba(34,197,94,.35); }
+    .callout.indigo { background: rgba(99,102,241,.1);  border: 1px solid rgba(99,102,241,.35); }
+    .callout-icon { font-size: 1.25rem; flex-shrink: 0; line-height: 1.5; }
+    .callout-body { flex: 1; min-width: 0; }
+    .callout-title { font-weight: 700; font-size: 0.9rem; margin-bottom: 0.25rem; }
+    .callout.purple .callout-title { color: #d8b4fe; }
+    .callout.blue   .callout-title { color: #93c5fd; }
+    .callout.orange .callout-title { color: #fdba74; }
+    .callout.green  .callout-title { color: #86efac; }
+    .callout.indigo .callout-title { color: #a5b4fc; }
+    .callout-text { font-size: 0.875rem; color: var(--muted); line-height: 1.55; }
+    .callout-text strong { color: var(--text); }
+
+    /* ── CODE BLOCKS ─────────────────────────────────────────── */
+    .code-block {
+      background: #0a0f1e; border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 1.25rem 1.5rem;
+      overflow-x: auto;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 0.8125rem; line-height: 1.7; color: #e2e8f0;
+      margin-bottom: 1rem; white-space: pre;
+    }
+    .code-label {
+      display: inline-block; background: var(--surface); color: var(--muted);
+      font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em;
+      text-transform: uppercase; padding: 0.25rem 0.75rem;
+      border-radius: var(--r-sm) var(--r-sm) 0 0;
+      border: 1px solid var(--border); border-bottom: none;
+      margin-bottom: -1px; position: relative; z-index: 1;
+    }
+
+    /* ── ARCHITECTURE DIAGRAM ────────────────────────────────── */
+    .arch-diagram {
+      background: #0a0f1e; border: 1px solid var(--border);
+      border-radius: var(--r-lg); padding: 2rem;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 0.8rem; line-height: 1.5; color: #94a3b8;
+      overflow-x: auto; white-space: pre;
+    }
+    .arch-diagram .arch-box  { color: #64748b; }
+    .arch-diagram .arch-hi   { color: #a5b4fc; }
+    .arch-diagram .arch-path { color: #86efac; }
+    .arch-diagram .arch-note { color: #64748b; }
+    .arch-diagram .arch-pri  { color: #93c5fd; }
+    .arch-diagram .arch-fall { color: #fbbf24; }
+    .arch-diagram .arch-git  { color: #f9a8d4; }
+
+    /* ── COMPONENT GRID ──────────────────────────────────────── */
+    .comp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 900px) { .comp-grid { grid-template-columns: 1fr; } }
+    .comp-card {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 1.125rem 1.25rem;
+      transition: border-color 0.2s;
+    }
+    .comp-card:hover { border-color: var(--accent); }
+    .comp-card-top { display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.625rem; }
+    .comp-num {
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      color: #fff; border-radius: var(--r-sm);
+      font-size: 0.65rem; font-weight: 800; padding: 0.2rem 0.5rem;
+      flex-shrink: 0; font-family: monospace; margin-top: 2px;
+    }
+    .comp-name { font-size: 0.9rem; font-weight: 700; color: var(--text); line-height: 1.3; }
+    .comp-desc { font-size: 0.8125rem; color: var(--muted); line-height: 1.55; }
+    .comp-tag {
+      display: inline-block; margin-top: 0.625rem; background: rgba(59,130,246,.12);
+      border: 1px solid rgba(59,130,246,.3); border-radius: 999px;
+      font-size: 0.65rem; font-weight: 700; color: #93c5fd;
+      padding: 0.15rem 0.6rem; letter-spacing: 0.04em;
+    }
+
+    /* ── TABLES ──────────────────────────────────────────────── */
+    .data-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    .data-table th {
+      background: var(--bg); color: var(--muted);
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; padding: 0.6rem 1rem; text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    .data-table td {
+      padding: 0.7rem 1rem; border-bottom: 1px solid rgba(51,65,85,.6);
+      vertical-align: top; color: var(--muted); font-size: 0.8125rem;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr:hover td { background: rgba(255,255,255,.025); }
+    .data-table td strong { color: var(--text); }
+    .data-table td code {
+      background: rgba(99,102,241,.15); border-radius: 4px;
+      padding: 0.1rem 0.35rem; font-size: 0.78rem;
+      font-family: 'SF Mono', monospace; color: #c4b5fd;
+    }
+
+    /* ── BADGES ──────────────────────────────────────────────── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.25rem;
+      border-radius: 999px; padding: 0.2rem 0.65rem;
+      font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .badge.green  { background: rgba(34,197,94,.15);  color: #86efac; border: 1px solid rgba(34,197,94,.3); }
+    .badge.blue   { background: rgba(59,130,246,.15); color: #93c5fd; border: 1px solid rgba(59,130,246,.3); }
+    .badge.purple { background: rgba(168,85,247,.15); color: #d8b4fe; border: 1px solid rgba(168,85,247,.3); }
+    .badge.orange { background: rgba(249,115,22,.15); color: #fdba74; border: 1px solid rgba(249,115,22,.3); }
+    .badge.slate  { background: rgba(100,116,139,.12); color: var(--muted); border: 1px solid var(--border); }
+    .badge.amended {
+      background: rgba(168,85,247,.15); color: #d8b4fe;
+      border: 1px solid rgba(168,85,247,.3);
+      font-size: 0.62rem; padding: 0.15rem 0.5rem;
+    }
+
+    /* ── ADR CARDS ───────────────────────────────────────────── */
+    .adr-list { display: flex; flex-direction: column; gap: 1rem; }
+    .adr-card {
+      border-radius: var(--r-lg); overflow: hidden;
+      border: 1px solid rgba(99,102,241,.35);
+      box-shadow: 0 4px 16px rgba(0,0,0,.3);
+      transition: box-shadow 0.2s;
+    }
+    .adr-card:hover { box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+    .adr-card.adr-new { border-color: rgba(168,85,247,.5); box-shadow: 0 0 0 1px rgba(168,85,247,.2), 0 4px 20px rgba(168,85,247,.15); }
+    .adr-toggle { display: none; }
+    .adr-label { display: flex; align-items: flex-start; gap: 0; cursor: pointer; user-select: none; }
+    .adr-header {
+      background: linear-gradient(135deg, #1a1b3a 0%, #1e1b4b 50%, #1a1b3a 100%);
+      border-bottom: 1px solid #2d2f66; width: 100%;
+    }
+    .adr-card.adr-new .adr-header {
+      background: linear-gradient(135deg, #1e1232 0%, #2d1b4e 50%, #1e1232 100%);
+      border-bottom: 1px solid rgba(168,85,247,.4);
+    }
+    .adr-header-inner {
+      display: flex; align-items: flex-start; gap: 1rem;
+      padding: 1.25rem 1.5rem; width: 100%;
+    }
+    .adr-num-badge {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff; border-radius: var(--r-sm);
+      font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em;
+      padding: 0.3rem 0.6rem; flex-shrink: 0; margin-top: 2px;
+      font-family: 'SF Mono', monospace;
+    }
+    .adr-card.adr-new .adr-num-badge { background: linear-gradient(135deg, #a855f7, #7c3aed); }
+    .adr-meta { flex: 1; min-width: 0; }
+    .adr-title { font-size: 1rem; font-weight: 700; color: #e0e7ff; line-height: 1.3; }
+    .adr-decides { font-size: 0.8rem; color: #818cf8; margin-top: 0.3rem; line-height: 1.4; }
+    .adr-chips { display: flex; gap: 0.5rem; margin-top: 0.625rem; flex-wrap: wrap; align-items: center; }
+    .adr-chip-status {
+      background: var(--green); color: #fff; border-radius: 999px;
+      font-size: 0.65rem; font-weight: 800; letter-spacing: 0.05em;
+      text-transform: uppercase; padding: 0.2rem 0.6rem;
+    }
+    .adr-chip-date {
+      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+      border-radius: 999px; font-size: 0.65rem; padding: 0.2rem 0.6rem;
+    }
+    .adr-expand-icon {
+      color: #4338ca; font-size: 1.25rem; flex-shrink: 0;
+      margin-top: 2px; transition: transform 0.25s;
+    }
+    .adr-body {
+      display: none; background: var(--surface);
+      padding: 1.5rem; border-top: 1px solid var(--border);
+    }
+    .adr-toggle:checked ~ .adr-label .adr-expand-icon { transform: rotate(180deg); }
+    .adr-toggle:checked ~ .adr-body { display: block; }
+    .adr-section { margin-bottom: 1.25rem; }
+    .adr-section:last-child { margin-bottom: 0; }
+    .adr-section-title {
+      font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.08em; color: #818cf8;
+      margin-bottom: 0.5rem; padding-bottom: 0.3rem;
+      border-bottom: 1px solid rgba(99,102,241,.2);
+    }
+    .adr-section-text { font-size: 0.875rem; color: var(--muted); line-height: 1.6; }
+    .adr-section-text strong { color: var(--text); }
+    .adr-section-text code {
+      background: rgba(99,102,241,.15); border-radius: 4px;
+      padding: 0.1rem 0.35rem; font-size: 0.8rem;
+      font-family: monospace; color: #c4b5fd;
+    }
+    .adr-alt {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 0.75rem 1rem; margin-bottom: 0.625rem;
+    }
+    .adr-alt:last-child { margin-bottom: 0; }
+    .adr-alt-name { font-size: 0.8rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem; }
+    .adr-alt-desc { font-size: 0.8rem; color: var(--muted); }
+    .adr-conseq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .adr-conseq-col { border-radius: var(--r-sm); padding: 0.75rem; }
+    .adr-conseq-col.pos { background: rgba(34,197,94,.08);  border: 1px solid rgba(34,197,94,.25); }
+    .adr-conseq-col.neg { background: rgba(249,115,22,.08); border: 1px solid rgba(249,115,22,.25); }
+    .adr-conseq-label { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.5rem; }
+    .adr-conseq-col.pos .adr-conseq-label { color: #86efac; }
+    .adr-conseq-col.neg .adr-conseq-label { color: #fdba74; }
+    .adr-conseq-list { list-style: none; }
+    .adr-conseq-list li { font-size: 0.8rem; color: var(--muted); padding: 0.2rem 0; display: flex; gap: 0.4rem; }
+    .adr-conseq-col.pos .adr-conseq-list li::before { content: '+'; color: var(--green); font-weight: 700; flex-shrink: 0; }
+    .adr-conseq-col.neg .adr-conseq-list li::before { content: '~'; color: #f97316; font-weight: 700; flex-shrink: 0; }
+
+    /* ── ADR-006 SPOTLIGHT ───────────────────────────────────── */
+    .adr006-spotlight {
+      background: linear-gradient(135deg, rgba(168,85,247,.08), rgba(99,102,241,.08));
+      border: 1px solid rgba(168,85,247,.4);
+      border-radius: var(--r-lg); padding: 1.5rem; margin-bottom: 1.5rem;
+    }
+    .adr006-spotlight-title {
+      font-size: 0.75rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.08em; color: #d8b4fe; margin-bottom: 0.75rem;
+      display: flex; align-items: center; gap: 0.625rem;
+    }
+    .adr006-spotlight-title .new-pill {
+      background: var(--purple); color: #fff; border-radius: 999px;
+      font-size: 0.6rem; padding: 0.15rem 0.5rem; letter-spacing: 0.06em;
+    }
+    .adr006-key-insight {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 1rem 1.25rem; margin-top: 0.875rem;
+    }
+    .adr006-key-insight-label {
+      font-size: 0.65rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--purple); margin-bottom: 0.375rem;
+    }
+    .adr006-key-insight p {
+      font-size: 0.8125rem; color: var(--muted); line-height: 1.6; margin-bottom: 0.5rem;
+    }
+    .adr006-key-insight p:last-child { margin-bottom: 0; }
+    .adr006-key-insight strong { color: var(--text); }
+    .adr006-paths {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.875rem;
+    }
+    .adr006-path {
+      border-radius: var(--r-sm); padding: 0.75rem 1rem;
+    }
+    .adr006-path.primary  { background: rgba(59,130,246,.1);  border: 1px solid rgba(59,130,246,.3); }
+    .adr006-path.fallback { background: rgba(249,115,22,.08); border: 1px solid rgba(249,115,22,.25); }
+    .adr006-path-label { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.3rem; }
+    .adr006-path.primary  .adr006-path-label { color: #93c5fd; }
+    .adr006-path.fallback .adr006-path-label { color: #fdba74; }
+    .adr006-path-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+    .adr006-path-desc strong { color: var(--text); }
+
+    /* ── WIREFRAME — HTML FORMAT ─────────────────────────────── */
+    .wireframe {
+      background: var(--bg); border: 2px dashed var(--border);
+      border-radius: var(--r-lg); padding: 1.5rem; max-width: 520px; margin: 0 auto;
+    }
+    .wf-block {
+      border-radius: var(--r-sm); padding: 0.75rem 1rem;
+      margin-bottom: 0.625rem; border: 1px solid;
+    }
+    .wf-block:last-child { margin-bottom: 0; }
+    .wf-block-title { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+    .wf-block-desc  { font-size: 0.75rem; margin-top: 0.2rem; }
+    .wf-block.wf-header  { background: rgba(255,255,255,.06); border-color: var(--border); }
+    .wf-block.wf-header  .wf-block-title { color: var(--text); }
+    .wf-block.wf-header  .wf-block-desc  { color: var(--muted); }
+    .wf-block.wf-arc     { background: rgba(249,115,22,.08); border-color: rgba(249,115,22,.3); }
+    .wf-block.wf-arc     .wf-block-title { color: #fdba74; }
+    .wf-block.wf-arc     .wf-block-desc  { color: #fb923c; }
+    .wf-block.wf-story   { background: rgba(168,85,247,.08); border-color: rgba(168,85,247,.3); }
+    .wf-block.wf-story   .wf-block-title { color: #d8b4fe; }
+    .wf-block.wf-story   .wf-block-desc  { color: #c084fc; }
+    .wf-block.wf-conn    { background: rgba(99,102,241,.1); border-color: rgba(99,102,241,.3); }
+    .wf-block.wf-conn    .wf-block-title { color: #a5b4fc; }
+    .wf-block.wf-conn    .wf-block-desc  { color: #818cf8; }
+    .wf-block.wf-footer  { background: rgba(255,255,255,.03); border-color: var(--border); }
+    .wf-block.wf-footer  .wf-block-title { color: var(--muted); }
+    .wf-block.wf-footer  .wf-block-desc  { color: #64748b; }
+    .wf-arrow { text-align: center; color: var(--muted); font-size: 1.25rem; margin-bottom: 0.625rem; }
+    .wf-deep-tag {
+      display: inline-block; background: rgba(99,102,241,.15);
+      color: #a5b4fc; border-radius: 999px; border: 1px solid rgba(99,102,241,.3);
+      font-size: 0.65rem; font-weight: 700; padding: 0.15rem 0.5rem;
+      letter-spacing: 0.04em; margin-top: 0.25rem;
+    }
+    .wf-chapter-card {
+      border: 1px solid rgba(168,85,247,.3); border-radius: var(--r-sm);
+      background: rgba(168,85,247,.06); margin-bottom: 0.5rem; overflow: hidden;
+    }
+    .wf-chapter-head {
+      background: rgba(168,85,247,.15); padding: 0.5rem 0.875rem;
+      border-bottom: 1px solid rgba(168,85,247,.25);
+      font-size: 0.75rem; font-weight: 800; color: #d8b4fe;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .wf-chapter-num {
+      background: var(--purple); color: #fff; border-radius: 4px;
+      font-size: 0.65rem; font-weight: 800; padding: 0.1rem 0.4rem;
+      font-family: monospace;
+    }
+    .wf-chapter-body { padding: 0.625rem 0.875rem; }
+    .wf-chapter-para {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(168,85,247,.2);
+      border-radius: 4px; padding: 0.4rem 0.6rem;
+      font-size: 0.7rem; color: #c084fc; line-height: 1.5;
+      margin-bottom: 0.5rem; font-style: italic;
+    }
+    .wf-chapter-diff {
+      background: #0a0f1e; border-radius: 4px;
+      padding: 0.5rem 0.75rem; margin-left: 1rem;
+    }
+    .wf-diff-label { font-size: 0.6rem; font-weight: 700; color: #475569; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.25rem; font-family: monospace; }
+    .wf-diff-line { font-family: monospace; font-size: 0.7rem; line-height: 1.6; }
+    .wf-diff-line.add { color: #86efac; }
+    .wf-diff-line.rem { color: #fca5a5; }
+    .wf-diff-line.ctx { color: #475569; }
+    .wf-chapter-indent { margin-left: 1rem; border-left: 2px solid rgba(168,85,247,.3); padding-left: 0.625rem; }
+
+    /* ── KEY RULES CALLOUT ───────────────────────────────────── */
+    .rules-list { list-style: none; display: flex; flex-direction: column; gap: 0.625rem; margin-top: 1rem; }
+    .rules-list li {
+      display: flex; align-items: flex-start; gap: 0.75rem;
+      font-size: 0.8125rem; color: var(--muted); line-height: 1.5;
+    }
+    .rules-list li::before {
+      content: ''; display: block; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent); flex-shrink: 0; margin-top: 0.45rem;
+    }
+    .rules-list li strong { color: var(--text); }
+
+    /* ── PHASE 3 HANDOFF ─────────────────────────────────────── */
+    .handoff-list { list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+    .handoff-item {
+      display: flex; align-items: flex-start; gap: 0.875rem;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 0.875rem 1.125rem;
+    }
+    .handoff-num {
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      color: #fff; border-radius: var(--r-sm);
+      font-size: 0.65rem; font-weight: 800; padding: 0.2rem 0.5rem;
+      flex-shrink: 0; font-family: monospace; margin-top: 2px;
+    }
+    .handoff-text { font-size: 0.8125rem; color: var(--muted); line-height: 1.55; }
+    .handoff-text strong { color: var(--text); }
+    .handoff-text code {
+      background: rgba(99,102,241,.15); border-radius: 4px;
+      padding: 0.1rem 0.35rem; font-size: 0.78rem;
+      font-family: monospace; color: #c4b5fd;
+    }
+
+    /* ── GATE FOOTER ─────────────────────────────────────────── */
+    .page-footer {
+      background: var(--surface); border-radius: var(--r-lg);
+      border: 1px solid var(--border); padding: 1.5rem 2rem;
+      margin-top: 2rem; text-align: center;
+    }
+    .page-footer-text { font-size: 0.8125rem; color: var(--muted); line-height: 1.7; }
+    .page-footer-text strong { color: var(--text); }
+
+    /* ── UTIL ─────────────────────────────────────────────────── */
+    .prose p { font-size: 0.9375rem; color: var(--muted); line-height: 1.65; margin-bottom: 0.875rem; }
+    .prose p:last-child { margin-bottom: 0; }
+    .prose strong { color: var(--text); }
+    .mb-1 { margin-bottom: 1rem; }
+    .mb-15 { margin-bottom: 1.5rem; }
+    .section-sub-label {
+      font-size: 0.75rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.07em; color: #818cf8; margin-bottom: 0.75rem;
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .main-content { padding: 1.5rem 1rem; }
+      .site-header-inner { padding: 0 1rem; }
+      .adr-conseq-grid { grid-template-columns: 1fr; }
+      .comp-grid { grid-template-columns: 1fr; }
+      .adr006-paths { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ HEADER ══════════════════════════════ -->
+<header class="site-header">
+  <div class="site-header-inner">
+    <div class="header-left">
+      <div class="project-icon">&#128269;</div>
+      <div class="project-name">claude-code-reviewer <span>/ SDLC</span></div>
+      <div class="header-divider"></div>
+      <div class="phase-label">Phase 2 &mdash; Design</div>
+    </div>
+    <div class="header-right">
+      <div class="meta-chip"><span class="meta-chip-dot"></span> 2026-03-19</div>
+      <div class="meta-chip"><span class="meta-chip-dot"></span> 6 ADRs Locked</div>
+      <div class="gate-badge">&#10003; COMPLETED</div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════ LAYOUT ══════════════════════════════ -->
+<div class="layout">
+
+  <!-- ── SIDEBAR ──────────────────────────────────────────────── -->
+  <nav class="sidebar">
+    <div class="sidebar-section-label">Sections</div>
+    <ul class="sidebar-nav">
+      <li><a href="#overview"><span class="nav-icon">&#9432;</span> Overview</a></li>
+      <li><a href="#architecture"><span class="nav-icon">&#9881;</span> Architecture</a></li>
+      <li><a href="#components"><span class="nav-icon">&#9645;</span> Components</a></li>
+    </ul>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section-label">ADR Registry</div>
+    <ul class="sidebar-nav">
+      <li><a href="#adr-001"><span class="nav-icon">&#128196;</span> ADR-001 Change Source</a></li>
+      <li><a href="#adr-002"><span class="nav-icon">&#128196;</span> ADR-002 Model Routing</a></li>
+      <li><a href="#adr-003"><span class="nav-icon">&#128196;</span> ADR-003 Pure Skill</a></li>
+      <li><a href="#adr-004"><span class="nav-icon">&#128196;</span> ADR-004 Auto-Mode</a></li>
+      <li><a href="#adr-005"><span class="nav-icon">&#128196;</span> ADR-005 Output Format</a></li>
+      <li><a href="#adr-006"><span class="nav-icon">&#128196;</span> ADR-006 Intent Manifest</a></li>
+    </ul>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section-label">More</div>
+    <ul class="sidebar-nav">
+      <li><a href="#html-format"><span class="nav-icon">&#128203;</span> HTML Report Format</a></li>
+      <li><a href="#phase3-handoff"><span class="nav-icon">&#128230;</span> Phase 3 Handoff</a></li>
+    </ul>
+  </nav>
+
+  <!-- ── MAIN ─────────────────────────────────────────────────── -->
+  <main class="main-content">
+
+    <!-- ── SECTION: OVERVIEW ────────────────────────────────── -->
+    <section class="report-section" id="overview">
+      <div class="section-header">
+        <div class="section-icon-wrapper blue">&#9432;</div>
+        <div>
+          <div class="section-title">Overview</div>
+          <div class="section-subtitle">Design summary and key innovation</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <div class="stat-row">
+          <div class="stat-card">
+            <div class="stat-value" style="color:#a855f7;">6</div>
+            <div class="stat-label">Components</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" style="color:#22c55e;">6</div>
+            <div class="stat-label">ADRs locked</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" style="color:#3b82f6;">0</div>
+            <div class="stat-label">Open architectural questions</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" style="color:#94a3b8; font-size:0.95rem; padding-top:0.25rem;">Primary + Fallback</div>
+            <div class="stat-label">Token overhead paths</div>
+          </div>
+        </div>
+
+        <div class="callout purple">
+          <span class="callout-icon">&#9711;</span>
+          <div class="callout-body">
+            <div class="callout-title">Pure Claude Code Skill &mdash; Zero External Dependencies</div>
+            <div class="callout-text">
+              Two markdown files (<code style="background:rgba(168,85,247,.15);border-radius:3px;padding:0.1rem 0.3rem;font-family:monospace;font-size:0.8em;color:#d8b4fe;">review-changes.md</code> and <code style="background:rgba(168,85,247,.15);border-radius:3px;padding:0.1rem 0.3rem;font-family:monospace;font-size:0.8em;color:#d8b4fe;">end-session.md</code>) are the complete implementation surface. No server, no background process, no external runtime.
+            </div>
+          </div>
+        </div>
+
+        <div class="callout blue">
+          <span class="callout-icon">&#128161;</span>
+          <div class="callout-body">
+            <div class="callout-title">Key Innovation: Real-Time Intent Manifest</div>
+            <div class="callout-text">
+              The <strong>real-time intent manifest</strong> captures the &ldquo;why&rdquo; at write time &mdash; at the exact moment Claude makes each edit. This eliminates the expensive re-analysis that would otherwise be needed at review time to reconstruct developer intent from raw diffs. The manifest accumulates incrementally throughout the session and is the primary narrative source when <code style="background:rgba(59,130,246,.15);border-radius:3px;padding:0.1rem 0.3rem;font-family:monospace;font-size:0.8em;color:#93c5fd;">/review-changes</code> is invoked.
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ── SECTION: ARCHITECTURE ─────────────────────────────── -->
+    <section class="report-section" id="architecture">
+      <div class="section-header">
+        <div class="section-icon-wrapper indigo">&#9881;</div>
+        <div>
+          <div class="section-title">Architecture</div>
+          <div class="section-subtitle">Session manifest flow, change discovery, and output pipeline</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="code-block">&#9484;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9488;
+&#9474;                     Claude Code Session                      &#9474;
+&#9474;                                                             &#9474;
+&#9474;  Per Edit/Write &#9472;&#9472;&#9476; Session Manifest                        &#9474;
+&#9474;                     (.claude/.session-manifest.json)        &#9474;
+&#9474;                              &#9474;                              &#9474;
+&#9474;  Developer &#9472;&#9472;&#9476; /review-changes [quick|deep]                 &#9474;
+&#9474;                         &#9474;                                   &#9474;
+&#9474;              &#9484;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9618;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9488;                        &#9474;
+&#9474;              &#9474;  Change Discovery   &#9474;                        &#9474;
+&#9474;              &#9474;  1. Read manifest   &#9474;&#9668;&#9472;&#9472; primary path        &#9474;
+&#9474;              &#9474;     (intent known)  &#9474;                        &#9474;
+&#9474;              &#9474;  2. Tool call scan  &#9474;&#9668;&#9472;&#9472; fallback path       &#9474;
+&#9474;              &#9474;  3. Git diff (opt.) &#9474;&#9668;&#9472;&#9472; git (if available)  &#9474;
+&#9474;              &#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9516;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;                        &#9474;
+&#9474;                         &#9474;                                   &#9474;
+&#9474;              &#9484;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9618;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9488;                        &#9474;
+&#9474;              &#9474; Narrative Generation&#9474;                        &#9474;
+&#9474;              &#9474;  Quick &#9476; Haiku      &#9474;                        &#9474;
+&#9474;              &#9474;  Deep  &#9476; Sonnet     &#9474;                        &#9474;
+&#9474;              &#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9516;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;                        &#9474;
+&#9474;                         &#9474;                                   &#9474;
+&#9474;              &#9484;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9618;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9488;                        &#9474;
+&#9474;              &#9474;   HTML Report       &#9474;                        &#9474;
+&#9474;              &#9474;   Write Tool        &#9474;                        &#9474;
+&#9474;              &#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9516;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;                        &#9474;
+&#9474;                         &#9660;                                   &#9474;
+&#9474;            .claude/reviews/YYYYMMDD-HHMMSS-review.html      &#9474;
+&#9492;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9496;</div>
+
+      </div>
+    </section>
+
+    <!-- ── SECTION: COMPONENTS ───────────────────────────────── -->
+    <section class="report-section" id="components">
+      <div class="section-header">
+        <div class="section-icon-wrapper purple">&#9645;</div>
+        <div>
+          <div class="section-title">Components</div>
+          <div class="section-subtitle">6 components forming the complete skill surface</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="comp-grid">
+
+          <div class="comp-card">
+            <div class="comp-card-top">
+              <span class="comp-num">C-01</span>
+              <div class="comp-name">Skill Prompt<br><span style="font-weight:500;color:var(--muted);font-size:0.8rem;">review-changes.md</span></div>
+            </div>
+            <div class="comp-desc">Core invocation logic, mode switching between Quick and Deep, and the complete HTML output instruction set. This single file is the entire reasoning engine for the tool.</div>
+            <span class="comp-tag">Entry point</span>
+          </div>
+
+          <div class="comp-card">
+            <div class="comp-card-top">
+              <span class="comp-num">C-02</span>
+              <div class="comp-name">Session Manifest<br><span style="font-weight:500;color:var(--muted);font-size:0.8rem;">.claude/.session-manifest.json</span></div>
+            </div>
+            <div class="comp-desc">Real-time intent capture written after each Edit/Write tool call. Records the why, not just the what. Active throughout the entire session, accumulating structured intent data incrementally.</div>
+            <span class="comp-tag">ADR-006</span>
+          </div>
+
+          <div class="comp-card">
+            <div class="comp-card-top">
+              <span class="comp-num">C-03</span>
+              <div class="comp-name">Change Discovery<br><span style="font-weight:500;color:var(--muted);font-size:0.8rem;">In-prompt reasoning</span></div>
+            </div>
+            <div class="comp-desc"><strong>Primary path:</strong> reads the session manifest for pre-structured intent and grouping, then retrieves diffs from tool history. <strong>Fallback:</strong> full re-analysis from tool call history if manifest is absent.</div>
+            <span class="comp-tag">ADR-001 + ADR-006</span>
+          </div>
+
+          <div class="comp-card">
+            <div class="comp-card-top">
+              <span class="comp-num">C-04</span>
+              <div class="comp-name">Narrative Generation<br><span style="font-weight:500;color:var(--muted);font-size:0.8rem;">Model-routed</span></div>
+            </div>
+            <div class="comp-desc"><strong>Quick (Haiku):</strong> prose generation from pre-structured manifest data &mdash; fast and cheap. <strong>Deep (Sonnet):</strong> extended narrative with method-level detail and trade-off analysis.</div>
+            <span class="comp-tag">ADR-002</span>
+          </div>
+
+          <div class="comp-card">
+            <div class="comp-card-top">
+              <span class="comp-num">C-05</span>
+              <div class="comp-name">HTML Report<br><span style="font-weight:500;color:var(--muted);font-size:0.8rem;">.claude/reviews/</span></div>
+            </div>
+            <div class="comp-desc">Self-contained output file with all CSS inlined. Story chapters are interwoven with inline diffs &mdash; not story-then-diffs. Written to <code style="background:rgba(99,102,241,.15);border-radius:3px;padding:0.1rem 0.3rem;font-family:monospace;font-size:0.8em;color:#c4b5fd;">.claude/reviews/</code> with timestamp filename.</div>
+            <span class="comp-tag">ADR-005</span>
+          </div>
+
+          <div class="comp-card">
+            <div class="comp-card-top">
+              <span class="comp-num">C-06</span>
+              <div class="comp-name">End-Session Command<br><span style="font-weight:500;color:var(--muted);font-size:0.8rem;">end-session.md</span></div>
+            </div>
+            <div class="comp-desc">Alias and wrapper that invokes Quick mode automatically when the developer signals the end of their Claude session. Removes the need to type <code style="background:rgba(99,102,241,.15);border-radius:3px;padding:0.1rem 0.3rem;font-family:monospace;font-size:0.8em;color:#c4b5fd;">/review-changes</code> explicitly.</div>
+            <span class="comp-tag">ADR-004</span>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ── SECTION: ADR REGISTRY ─────────────────────────────── -->
+    <section class="report-section" id="adr-registry">
+      <div class="section-header">
+        <div class="section-icon-wrapper purple">&#128196;</div>
+        <div>
+          <div class="section-title">ADR Registry</div>
+          <div class="section-subtitle">6 ADRs locked &mdash; 0 open architectural questions &mdash; click any card to expand rationale</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <!-- Summary table -->
+        <div class="mb-15">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Title</th>
+                <th>Status</th>
+                <th>Decides</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>ADR-001</strong></td>
+                <td>Tool Call History as Primary Change Source</td>
+                <td><span class="badge green">Accepted</span> <span class="badge amended">amended by ADR-006</span></td>
+                <td>Change discovery mechanism</td>
+              </tr>
+              <tr>
+                <td><strong>ADR-002</strong></td>
+                <td>Haiku (Quick) / Sonnet (Deep) Model Routing</td>
+                <td><span class="badge green">Accepted</span></td>
+                <td>Token overhead control</td>
+              </tr>
+              <tr>
+                <td><strong>ADR-003</strong></td>
+                <td>Pure Claude Code Skill &mdash; Zero Scripts</td>
+                <td><span class="badge green">Accepted</span></td>
+                <td>Implementation form</td>
+              </tr>
+              <tr>
+                <td><strong>ADR-004</strong></td>
+                <td>/end-session Default, Stop Hook Opt-In</td>
+                <td><span class="badge green">Accepted</span></td>
+                <td>Auto-mode trigger</td>
+              </tr>
+              <tr>
+                <td><strong>ADR-005</strong></td>
+                <td>Self-Contained HTML to .claude/reviews/</td>
+                <td><span class="badge green">Accepted</span></td>
+                <td>Output format and location</td>
+              </tr>
+              <tr>
+                <td><strong>ADR-006</strong></td>
+                <td>Real-Time Intent Manifest as Primary Narrative Source</td>
+                <td><span class="badge green">Accepted</span></td>
+                <td>Eliminates re-inference cost; amends ADR-001</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- ADR-006 spotlight callout -->
+        <div class="adr006-spotlight">
+          <div class="adr006-spotlight-title">
+            ADR-006 &mdash; Key Insight
+            <span class="new-pill">NEW</span>
+          </div>
+          <div class="adr-section-text" style="color:var(--muted);font-size:0.8125rem;line-height:1.6;">
+            Claude already knows the <strong>why</strong> at the moment of each edit. ADR-006 captures that knowledge incrementally rather than re-inferring it at review time.
+          </div>
+          <div class="adr006-key-insight">
+            <div class="adr006-key-insight-label">The Cost Problem ADR-006 Solves</div>
+            <p>
+              Without a manifest, the review skill must reconstruct intent from raw diffs and tool call sequences &mdash; a <strong>500&ndash;800 token batch inference</strong> that reads all changed files and reasons backwards from code to reason. This happens every time <code style="background:rgba(99,102,241,.15);border-radius:3px;padding:0.1rem 0.3rem;font-family:monospace;font-size:0.8em;color:#c4b5fd;">/review-changes</code> is invoked.
+            </p>
+            <p>
+              With the manifest, intent is already structured. The review skill reads pre-organised data and generates prose &mdash; approximately <strong>~30 tokens per edit</strong> written at write time versus the 500&ndash;800 token re-inference batch. The manifest is the primary path; full re-analysis is the fallback if the manifest is absent.
+            </p>
+          </div>
+          <div class="adr006-paths">
+            <div class="adr006-path primary">
+              <div class="adr006-path-label">Primary Path (manifest present)</div>
+              <div class="adr006-path-desc">Prose generation from <strong>pre-structured data</strong>. Intent, grouping, and affected files are already known. Haiku/Sonnet writes narrative, not analysis.</div>
+            </div>
+            <div class="adr006-path fallback">
+              <div class="adr006-path-label">Fallback Path (no manifest)</div>
+              <div class="adr006-path-desc"><strong>Full re-analysis</strong> from tool call history. Scans Edit/Write sequences, infers intent, reconstructs groupings. Higher cost but always available.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Expandable ADR cards -->
+        <div class="adr-list">
+
+          <!-- ADR-001 -->
+          <div class="adr-card" id="adr-001">
+            <input type="checkbox" class="adr-toggle" id="adr001-toggle">
+            <label class="adr-label" for="adr001-toggle">
+              <div class="adr-header" style="width:100%;">
+                <div class="adr-header-inner">
+                  <div class="adr-num-badge">ADR-001</div>
+                  <div class="adr-meta">
+                    <div class="adr-title">Use Claude Tool Call History as Primary Change Source</div>
+                    <div class="adr-decides">Decides: How the tool discovers what changed in a session</div>
+                    <div class="adr-chips">
+                      <span class="adr-chip-status">Accepted</span>
+                      <span class="badge amended">amended by ADR-006</span>
+                      <span class="adr-chip-date">2026-03-19</span>
+                    </div>
+                  </div>
+                  <span class="adr-expand-icon">&#8964;</span>
+                </div>
+              </div>
+            </label>
+            <div class="adr-body">
+              <div class="adr-section">
+                <div class="adr-section-title">Context</div>
+                <div class="adr-section-text">The tool needs to know what changed in a session to generate a review narrative. <code>git diff HEAD</code> captures ALL uncommitted changes, not just what Claude changed. Claude Code already tracks every file it modifies via <strong>Edit and Write tool calls</strong> recorded in conversation context &mdash; a more precise signal than git. ADR-006 later amended this to make the session manifest the primary source, with tool call re-analysis as fallback.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Decision</div>
+                <div class="adr-section-text">Use Claude's own tool call history as the change source. Primary path is the session manifest (ADR-006). When git is available, run <code>git diff</code> against specific files for line-level precision. When git is unavailable, the tool call record is sufficient.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Alternatives Rejected</div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">git diff HEAD only</div>
+                  <div class="adr-alt-desc">Rejected: requires git, mixes Claude's changes with developer's manual edits, can't scope to "this session" without watermark tracking.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">git watermark (store HEAD hash at session start)</div>
+                  <div class="adr-alt-desc">Rejected: requires additional hook, adds setup complexity, still fails on non-git projects.</div>
+                </div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Consequences</div>
+                <div class="adr-conseq-grid">
+                  <div class="adr-conseq-col pos">
+                    <div class="adr-conseq-label">Positive</div>
+                    <ul class="adr-conseq-list">
+                      <li>Works in 100% of Claude Code sessions regardless of git status</li>
+                      <li>Scoped to exactly what Claude changed &mdash; no noise from manual edits</li>
+                      <li>No external dependencies required</li>
+                    </ul>
+                  </div>
+                  <div class="adr-conseq-col neg">
+                    <div class="adr-conseq-label">Trade-offs</div>
+                    <ul class="adr-conseq-list">
+                      <li>Without git, diff precision depends on context window</li>
+                      <li>Context compaction in very long sessions may lose early tool calls</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ADR-002 -->
+          <div class="adr-card" id="adr-002">
+            <input type="checkbox" class="adr-toggle" id="adr002-toggle">
+            <label class="adr-label" for="adr002-toggle">
+              <div class="adr-header" style="width:100%;">
+                <div class="adr-header-inner">
+                  <div class="adr-num-badge">ADR-002</div>
+                  <div class="adr-meta">
+                    <div class="adr-title">Use Haiku for Quick Mode, Sonnet for Deep Mode</div>
+                    <div class="adr-decides">Decides: Model routing strategy for token overhead control</div>
+                    <div class="adr-chips">
+                      <span class="adr-chip-status">Accepted</span>
+                      <span class="adr-chip-date">2026-03-19</span>
+                    </div>
+                  </div>
+                  <span class="adr-expand-icon">&#8964;</span>
+                </div>
+              </div>
+            </label>
+            <div class="adr-body">
+              <div class="adr-section">
+                <div class="adr-section-title">Context</div>
+                <div class="adr-section-text">Token overhead is the kill constraint. If it noticeably increases Claude session cost, the tool gets disabled. Quick mode must stay under ~10% overhead. A full Sonnet narrative pass over a multi-file session diff can consume significant tokens.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Decision</div>
+                <div class="adr-section-text">Quick mode routes narrative generation to <strong>claude-haiku-4-5</strong> (fast, cheap). Deep mode uses <strong>claude-sonnet-4-6</strong> (full reasoning). Mode selected by developer at invocation time via slash command argument.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Alternatives Rejected</div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Same model (Sonnet), constrained prompt</div>
+                  <div class="adr-alt-desc">Rejected: Sonnet token costs remain the same regardless of output length. Input tokens dominate even for short responses on a long diff.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Quick mode skips narrative, does structural view only</div>
+                  <div class="adr-alt-desc">Rejected: eliminates the "story" which is the core value proposition.</div>
+                </div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Consequences</div>
+                <div class="adr-conseq-grid">
+                  <div class="adr-conseq-col pos">
+                    <div class="adr-conseq-label">Positive</div>
+                    <ul class="adr-conseq-list">
+                      <li>Quick mode cost dramatically lower &mdash; enables "always leave it on" use case</li>
+                      <li>Clear, honest trade-off the developer controls</li>
+                      <li>Faster Quick mode response time (Haiku generates faster)</li>
+                    </ul>
+                  </div>
+                  <div class="adr-conseq-col neg">
+                    <div class="adr-conseq-label">Trade-offs</div>
+                    <ul class="adr-conseq-list">
+                      <li>Haiku may produce shallower cross-file relationship inference</li>
+                      <li>Two code paths to maintain and test</li>
+                      <li>Deep mode token overhead must be measured against 35% NFR threshold</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ADR-003 -->
+          <div class="adr-card" id="adr-003">
+            <input type="checkbox" class="adr-toggle" id="adr003-toggle">
+            <label class="adr-label" for="adr003-toggle">
+              <div class="adr-header" style="width:100%;">
+                <div class="adr-header-inner">
+                  <div class="adr-num-badge">ADR-003</div>
+                  <div class="adr-meta">
+                    <div class="adr-title">Pure Claude Code Skill &mdash; Zero External Scripts</div>
+                    <div class="adr-decides">Decides: Implementation form &mdash; pure skill vs. skill + helper scripts</div>
+                    <div class="adr-chips">
+                      <span class="adr-chip-status">Accepted</span>
+                      <span class="adr-chip-date">2026-03-19</span>
+                    </div>
+                  </div>
+                  <span class="adr-expand-icon">&#8964;</span>
+                </div>
+              </div>
+            </label>
+            <div class="adr-body">
+              <div class="adr-section">
+                <div class="adr-section-title">Context</div>
+                <div class="adr-section-text">The primary change source (tool call history and session manifest) lives in Claude's context window &mdash; only accessible to Claude itself, not to external scripts. The tool needs zero-dependency installation (NFR-M01).</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Decision</div>
+                <div class="adr-section-text">A single markdown file containing instructions that Claude follows when invoked. Claude reads its own context, generates the narrative, and writes the HTML report using its Write tool. <strong>No Python, no PowerShell, no npm packages.</strong></div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Alternatives Rejected</div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Skill + Python helper scripts</div>
+                  <div class="adr-alt-desc">Rejected: requires Python runtime, adds installation complexity, and the primary change source isn't accessible to external scripts anyway.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Skill + PowerShell helper</div>
+                  <div class="adr-alt-desc">Rejected: ties the tool to Windows, rules out macOS/Linux developers who are a core target audience.</div>
+                </div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Consequences</div>
+                <div class="adr-conseq-grid">
+                  <div class="adr-conseq-col pos">
+                    <div class="adr-conseq-label">Positive</div>
+                    <ul class="adr-conseq-list">
+                      <li>Zero installation friction &mdash; works anywhere Claude Code works</li>
+                      <li>No runtime dependency management</li>
+                      <li>Single file to maintain and version</li>
+                    </ul>
+                  </div>
+                  <div class="adr-conseq-col neg">
+                    <div class="adr-conseq-label">Trade-offs</div>
+                    <ul class="adr-conseq-list">
+                      <li>HTML quality depends entirely on Claude's ability to produce well-formed HTML</li>
+                      <li>Very large sessions may push against Claude's context limits</li>
+                      <li>Logic cannot be unit-tested independently of Claude Code</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ADR-004 -->
+          <div class="adr-card" id="adr-004">
+            <input type="checkbox" class="adr-toggle" id="adr004-toggle">
+            <label class="adr-label" for="adr004-toggle">
+              <div class="adr-header" style="width:100%;">
+                <div class="adr-header-inner">
+                  <div class="adr-num-badge">ADR-004</div>
+                  <div class="adr-meta">
+                    <div class="adr-title">Manual /end-session as Default Auto-Mode Trigger, Stop Hook as Opt-In</div>
+                    <div class="adr-decides">Decides: Auto-mode trigger mechanism</div>
+                    <div class="adr-chips">
+                      <span class="adr-chip-status">Accepted</span>
+                      <span class="adr-chip-date">2026-03-19</span>
+                    </div>
+                  </div>
+                  <span class="adr-expand-icon">&#8964;</span>
+                </div>
+              </div>
+            </label>
+            <div class="adr-body">
+              <div class="adr-section">
+                <div class="adr-section-title">Context</div>
+                <div class="adr-section-text">The Stop hook fires after every Claude turn. Making a cup of coffee, running a test, asking a question all trigger it. Most turns don't involve file changes, so reports would frequently be empty. The developer's preference is explicit control by default.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Decision</div>
+                <div class="adr-section-text">Default auto-mode trigger is <strong>/end-session</strong> &mdash; a slash command the developer runs when their Claude session is complete. The Stop hook trigger is opt-in for developers who want always-on reporting.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Alternatives Rejected</div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Stop hook only (always-on)</div>
+                  <div class="adr-alt-desc">Rejected: too noisy &mdash; fires even on turns with no file changes. Generates empty or trivial reports constantly. Likely to be disabled quickly.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">PostToolUse hook on Edit/Write with cooldown</div>
+                  <div class="adr-alt-desc">Rejected: complex to implement in a pure skill, requires external timer logic, fragile cooldown period, still fires mid-session.</div>
+                </div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Consequences</div>
+                <div class="adr-conseq-grid">
+                  <div class="adr-conseq-col pos">
+                    <div class="adr-conseq-label">Positive</div>
+                    <ul class="adr-conseq-list">
+                      <li>/end-session maps naturally to developer work rhythm</li>
+                      <li>No surprise reports mid-session</li>
+                      <li>Stop hook opt-in serves developers wanting always-on</li>
+                    </ul>
+                  </div>
+                  <div class="adr-conseq-col neg">
+                    <div class="adr-conseq-label">Trade-offs</div>
+                    <ul class="adr-conseq-list">
+                      <li>Developer must remember to run /end-session &mdash; adoption depends on habit formation</li>
+                      <li>Stop hook opt-in requires a small settings.json change</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ADR-005 -->
+          <div class="adr-card" id="adr-005">
+            <input type="checkbox" class="adr-toggle" id="adr005-toggle">
+            <label class="adr-label" for="adr005-toggle">
+              <div class="adr-header" style="width:100%;">
+                <div class="adr-header-inner">
+                  <div class="adr-num-badge">ADR-005</div>
+                  <div class="adr-meta">
+                    <div class="adr-title">Self-Contained HTML Written to .claude/reviews/</div>
+                    <div class="adr-decides">Decides: Output format and storage location</div>
+                    <div class="adr-chips">
+                      <span class="adr-chip-status">Accepted</span>
+                      <span class="adr-chip-date">2026-03-19</span>
+                    </div>
+                  </div>
+                  <span class="adr-expand-icon">&#8964;</span>
+                </div>
+              </div>
+            </label>
+            <div class="adr-body">
+              <div class="adr-section">
+                <div class="adr-section-title">Context</div>
+                <div class="adr-section-text">The developer requires visual output richer than CLI text, with the ability to share and refer back to it later. The report must be openable without internet access and readable by someone not present in the session.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Decision</div>
+                <div class="adr-section-text">All reports written as fully self-contained HTML files (all CSS and JS inlined &mdash; no external CDN calls) to <code>.claude/reviews/YYYYMMDD-HHMMSS-review.html</code> within the project root.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Alternatives Rejected</div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Temp file, auto-open in browser</div>
+                  <div class="adr-alt-desc">Rejected: temp files are not persistent. OS cleanup removes them. Stakeholder preference is to save reports for later reference.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Inline rich markdown in Claude Code chat</div>
+                  <div class="adr-alt-desc">Rejected: markdown doesn't support the depth of visual layout required. Not shareable or persistent outside the session.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Write to project root as review.html (overwritten)</div>
+                  <div class="adr-alt-desc">Rejected: loses history. Developer can't compare across sessions. Conflicts with the audit trail value.</div>
+                </div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Consequences</div>
+                <div class="adr-conseq-grid">
+                  <div class="adr-conseq-col pos">
+                    <div class="adr-conseq-label">Positive</div>
+                    <ul class="adr-conseq-list">
+                      <li>Reports persist indefinitely and build a chronological record</li>
+                      <li>Fully offline, no CDN dependencies</li>
+                      <li>Shareable as a file with teammates</li>
+                      <li>.claude/reviews/ can be gitignored</li>
+                    </ul>
+                  </div>
+                  <div class="adr-conseq-col neg">
+                    <div class="adr-conseq-label">Trade-offs</div>
+                    <ul class="adr-conseq-list">
+                      <li>Developer must navigate to the file manually (no auto-open)</li>
+                      <li>Reports accumulate over time; developer responsible for cleanup</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ADR-006 -->
+          <div class="adr-card adr-new" id="adr-006">
+            <input type="checkbox" class="adr-toggle" id="adr006-toggle">
+            <label class="adr-label" for="adr006-toggle">
+              <div class="adr-header" style="width:100%;">
+                <div class="adr-header-inner">
+                  <div class="adr-num-badge">ADR-006</div>
+                  <div class="adr-meta">
+                    <div class="adr-title">Real-Time Intent Manifest as Primary Narrative Source</div>
+                    <div class="adr-decides">Decides: Eliminates re-inference cost at review time; amends ADR-001</div>
+                    <div class="adr-chips">
+                      <span class="adr-chip-status">Accepted</span>
+                      <span class="badge purple">Amends ADR-001</span>
+                      <span class="adr-chip-date">2026-03-19</span>
+                    </div>
+                  </div>
+                  <span class="adr-expand-icon">&#8964;</span>
+                </div>
+              </div>
+            </label>
+            <div class="adr-body">
+              <div class="adr-section">
+                <div class="adr-section-title">Context</div>
+                <div class="adr-section-text">ADR-001 established tool call history as the change source. However, reconstructing <strong>intent</strong> from raw diffs at review time requires a costly batch inference (500&ndash;800 tokens). Claude already has full intent context at the moment of each edit. This knowledge is currently discarded and must be re-derived later at much higher cost.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Decision</div>
+                <div class="adr-section-text">After each <code>Edit</code> or <code>Write</code> tool call, Claude appends a structured record to <code>.claude/.session-manifest.json</code>. Each record captures the file path, the intent (why this change was made), the logical grouping, and a brief description. This costs approximately <strong>~30 tokens per edit</strong> at write time. At review time, the manifest is the primary narrative source; full re-analysis is the fallback if the manifest is absent.</div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Alternatives Rejected</div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">Continue with ADR-001 as-is (re-analysis at review time)</div>
+                  <div class="adr-alt-desc">Rejected: re-inferring intent from raw diffs costs 500&ndash;800 tokens per review invocation and produces lower-quality groupings than knowing the intent at write time.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">External log file written by a hook script</div>
+                  <div class="adr-alt-desc">Rejected: violates ADR-003 (zero scripts). The manifest must be written by Claude itself using its Write tool.</div>
+                </div>
+                <div class="adr-alt">
+                  <div class="adr-alt-name">In-context note-taking only (no file)</div>
+                  <div class="adr-alt-desc">Rejected: context compaction in long sessions loses early notes. A persisted file is reliable regardless of session length.</div>
+                </div>
+              </div>
+              <div class="adr-section">
+                <div class="adr-section-title">Consequences</div>
+                <div class="adr-conseq-grid">
+                  <div class="adr-conseq-col pos">
+                    <div class="adr-conseq-label">Positive</div>
+                    <ul class="adr-conseq-list">
+                      <li>Review generation token cost drops dramatically on the primary path</li>
+                      <li>Intent groupings are more accurate &mdash; captured at the moment of decision</li>
+                      <li>Manifest survives context compaction (it's a file, not context)</li>
+                      <li>Full fallback path preserved &mdash; no regression from ADR-001</li>
+                    </ul>
+                  </div>
+                  <div class="adr-conseq-col neg">
+                    <div class="adr-conseq-label">Trade-offs</div>
+                    <ul class="adr-conseq-list">
+                      <li>~30 tokens per edit overhead during the session (per write)</li>
+                      <li>Manifest must be cleaned up between sessions or grows stale</li>
+                      <li>Adds a second file to the skill surface (.session-manifest.json)</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /adr-list -->
+      </div>
+    </section>
+
+    <!-- ── SECTION: HTML REPORT FORMAT ──────────────────────────── -->
+    <section class="report-section" id="html-format">
+      <div class="section-header">
+        <div class="section-icon-wrapper purple">&#128203;</div>
+        <div>
+          <div class="section-title">HTML Report Format</div>
+          <div class="section-subtitle">Blog-article layout &mdash; narrative and diffs are interwoven, not separated</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <div style="display:flex;gap:2rem;align-items:flex-start;flex-wrap:wrap;">
+
+          <!-- Left: wireframe -->
+          <div style="flex:1;min-width:300px;">
+            <div class="wireframe">
+
+              <div class="wf-block wf-header">
+                <div class="wf-block-title">Header</div>
+                <div class="wf-block-desc">Project &bull; Date &bull; Mode Badge</div>
+              </div>
+
+              <div class="wf-arrow">&#8595;</div>
+
+              <div class="wf-block wf-arc">
+                <div class="wf-block-title">Session Arc</div>
+                <div class="wf-block-desc">1&ndash;2 sentences: what this session accomplished at the highest level</div>
+              </div>
+
+              <div class="wf-arrow">&#8595;</div>
+
+              <div class="wf-block wf-story" style="padding-bottom:0.5rem;">
+                <div class="wf-block-title" style="margin-bottom:0.625rem;">The Story</div>
+
+                <div class="wf-chapter-card">
+                  <div class="wf-chapter-head">
+                    <span class="wf-chapter-num">CH1</span>
+                    Intent heading &mdash; why these changes were made
+                  </div>
+                  <div class="wf-chapter-body">
+                    <div class="wf-chapter-para">Narrative paragraph explaining the reason, context, and what problem this batch of changes solves&hellip;</div>
+                    <div class="wf-chapter-indent">
+                      <div class="wf-chapter-diff">
+                        <div class="wf-diff-label">filename.ts &mdash; relevant change</div>
+                        <div class="wf-diff-line rem">- old line removed</div>
+                        <div class="wf-diff-line add">+ new line added</div>
+                        <div class="wf-diff-line ctx">  unchanged context</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wf-chapter-card" style="margin-top:0.5rem;">
+                  <div class="wf-chapter-head">
+                    <span class="wf-chapter-num">CH2</span>
+                    Intent heading &mdash; different reason, may span multiple files
+                  </div>
+                  <div class="wf-chapter-body">
+                    <div class="wf-chapter-para">Narrative paragraph&hellip; deep mode also shows method-level breakdown and trade-offs considered.</div>
+                    <div class="wf-chapter-indent">
+                      <div class="wf-chapter-diff">
+                        <div class="wf-diff-label">service.ts &mdash; first file for this beat</div>
+                        <div class="wf-diff-line add">+ added dependency injection</div>
+                      </div>
+                      <div class="wf-chapter-diff" style="margin-top:0.375rem;">
+                        <div class="wf-diff-label">index.ts &mdash; second file for same beat</div>
+                        <div class="wf-diff-line add">+ registered in container</div>
+                      </div>
+                    </div>
+                    <div style="margin-top:0.375rem;"><span class="wf-deep-tag">Deep: + method breakdown + trade-offs</span></div>
+                  </div>
+                </div>
+
+                <div class="wf-chapter-card" style="margin-top:0.5rem;opacity:0.55;">
+                  <div class="wf-chapter-head">
+                    <span class="wf-chapter-num">CHN</span>
+                    &hellip; one chapter per logical beat
+                  </div>
+                  <div class="wf-chapter-body" style="padding:0.4rem 0.875rem;font-size:0.7rem;color:#c084fc;font-style:italic;">
+                    Continue for each distinct intent in the session&hellip;
+                  </div>
+                </div>
+
+              </div>
+
+              <div class="wf-arrow">&#8595;</div>
+
+              <div class="wf-block wf-conn">
+                <div class="wf-block-title">Connection Map</div>
+                <div class="wf-block-desc">Cross-file relationship table<br><span class="wf-deep-tag" style="display:inline-block;margin-top:0.25rem;">Deep: + SVG dependency graph</span></div>
+              </div>
+
+              <div class="wf-arrow">&#8595;</div>
+
+              <div class="wf-block wf-footer">
+                <div class="wf-block-title">Footer</div>
+                <div class="wf-block-desc">Files changed &bull; Mode &bull; Generated</div>
+              </div>
+
+            </div><!-- /wireframe -->
+          </div>
+
+          <!-- Right: key rules -->
+          <div style="flex:1;min-width:260px;">
+            <div class="callout purple" style="margin-bottom:1.25rem;">
+              <span class="callout-icon">&#128204;</span>
+              <div class="callout-body">
+                <div class="callout-title">Key Rules for Implementors</div>
+                <ul class="rules-list" style="margin-top:0.5rem;">
+                  <li><strong>Chapters are grouped by INTENT, not by file.</strong> One chapter per distinct reason a change was made.</li>
+                  <li><strong>One file can appear in multiple chapters</strong> if it was changed for different reasons at different points in the session.</li>
+                  <li><strong>Story and diffs are interwoven</strong> &mdash; not story-then-diffs. Each chapter contains its own narrative paragraph and its own inline diff block.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div style="margin-bottom:1.25rem;">
+              <div class="section-sub-label">Section Rules by Mode</div>
+              <table class="data-table">
+                <thead>
+                  <tr><th>Section</th><th>Quick</th><th>Deep</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Header</td>
+                    <td><span class="badge green">Yes</span></td>
+                    <td><span class="badge green">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>Session Arc</td>
+                    <td><span class="badge green">Yes</span></td>
+                    <td><span class="badge green">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>The Story (N chapters)</td>
+                    <td><span class="badge green">Yes</span></td>
+                    <td><span class="badge green">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>Method-level breakdown</td>
+                    <td><span class="badge slate">No</span></td>
+                    <td><span class="badge purple">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>Trade-offs per chapter</td>
+                    <td><span class="badge slate">No</span></td>
+                    <td><span class="badge purple">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>Connection Map</td>
+                    <td><span class="badge green">Yes</span></td>
+                    <td><span class="badge green">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>SVG Dependency Graph</td>
+                    <td><span class="badge slate">No</span></td>
+                    <td><span class="badge purple">Yes</span></td>
+                  </tr>
+                  <tr>
+                    <td>Footer</td>
+                    <td><span class="badge green">Yes</span></td>
+                    <td><span class="badge green">Yes</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout green" style="margin-bottom:0;">
+              <span class="callout-icon">&#128196;</span>
+              <div class="callout-body">
+                <div class="callout-title">HTML Constraints</div>
+                <div class="callout-text">All CSS inlined in <code style="background:rgba(34,197,94,.12);padding:0.1rem 0.3rem;border-radius:3px;font-family:monospace;font-size:0.8em;color:#86efac;">&lt;style&gt;</code> block &mdash; no CDN links, no external font imports. Must render offline in Chrome, Firefox, and Edge. JavaScript is optional enhancement only.</div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /flex row -->
+
+      </div>
+    </section>
+
+    <!-- ── SECTION: PHASE 3 HANDOFF ──────────────────────────── -->
+    <section class="report-section" id="phase3-handoff">
+      <div class="section-header">
+        <div class="section-icon-wrapper orange">&#128230;</div>
+        <div>
+          <div class="section-title">Phase 3 Handoff</div>
+          <div class="section-subtitle">What was decided in Phase 2 &mdash; ready for Phase 3 Planning</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <div class="callout green mb-15">
+          <span class="callout-icon">&#10003;</span>
+          <div class="callout-body">
+            <div class="callout-title">Design Complete &mdash; 6 ADRs Locked, 0 Open Questions</div>
+            <div class="callout-text">All architectural decisions have been made. Phase 3 can begin planning implementation of S-001 through S-005 immediately.</div>
+          </div>
+        </div>
+
+        <div class="section-sub-label mb-1">Decisions Made in Phase 2</div>
+        <ul class="handoff-list">
+          <li class="handoff-item">
+            <span class="handoff-num">01</span>
+            <div class="handoff-text"><strong>Zero-dependency pure skill architecture.</strong> Two markdown files (<code>review-changes.md</code> + <code>end-session.md</code>) are the complete implementation surface. No external runtimes, no scripts, no hooks required to get started. (ADR-003)</div>
+          </li>
+          <li class="handoff-item">
+            <span class="handoff-num">02</span>
+            <div class="handoff-text"><strong>Real-time intent manifest is the primary narrative source.</strong> Claude writes to <code>.claude/.session-manifest.json</code> after each Edit/Write (~30 tokens). At review time, the manifest drives prose generation instead of expensive re-analysis (500&ndash;800 tokens). Full re-analysis is retained as fallback. (ADR-006, amends ADR-001)</div>
+          </li>
+          <li class="handoff-item">
+            <span class="handoff-num">03</span>
+            <div class="handoff-text"><strong>Model routing by mode controls token overhead.</strong> Quick mode uses Haiku (fast, cheap, ~10% overhead target). Deep mode uses Sonnet (full reasoning, ~35% overhead ceiling). Developer controls the trade-off at invocation time. (ADR-002)</div>
+          </li>
+          <li class="handoff-item">
+            <span class="handoff-num">04</span>
+            <div class="handoff-text"><strong>HTML report format is blog-article style with interwoven diffs.</strong> Chapters are grouped by intent, not by file. Story and diffs appear together inside each chapter &mdash; not as separate sections. All CSS must be inlined. (ADR-005, HTML Report contract)</div>
+          </li>
+          <li class="handoff-item">
+            <span class="handoff-num">05</span>
+            <div class="handoff-text"><strong>Implementation sequenced as S-001 through S-005.</strong> S-001 (core skill scaffold) is the foundation. S-002 (change discovery) builds on S-001. S-003 (Quick mode) and S-004 (HTML template) can run in parallel. S-005 (Deep mode + SVG graph) depends on both. (Phase 3 Planning input)</div>
+          </li>
+        </ul>
+
+      </div>
+    </section>
+
+    <!-- ── PAGE FOOTER ────────────────────────────────────────── -->
+    <div class="page-footer">
+      <div class="page-footer-text">
+        <strong>Phase 2: Design</strong> &mdash; Completed 2026-03-19 (revised) &nbsp;&bull;&nbsp;
+        <strong>6 ADRs locked</strong> &nbsp;&bull;&nbsp;
+        <strong>0 open architectural questions</strong> &nbsp;&bull;&nbsp;
+        Next: <strong>Phase 3 Planning</strong>
+      </div>
+    </div>
+
+  </main>
+</div><!-- /layout -->
+
+</body>
+</html>

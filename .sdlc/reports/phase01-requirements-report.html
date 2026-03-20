@@ -1,0 +1,2324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phase 1: Requirements — claude-code-reviewer</title>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS
+    ============================================================ */
+    :root {
+      --color-bg:           #f4f5f7;
+      --color-surface:      #ffffff;
+      --color-border:       #e2e8f0;
+      --color-border-light: #f1f5f9;
+
+      --color-text-primary:   #0f172a;
+      --color-text-secondary: #475569;
+      --color-text-muted:     #94a3b8;
+
+      --color-header-bg:   #0f172a;
+      --color-header-text: #f8fafc;
+
+      --color-green:        #10b981;
+      --color-green-light:  #d1fae5;
+      --color-green-dark:   #065f46;
+
+      --color-red:          #ef4444;
+      --color-red-light:    #fee2e2;
+      --color-red-dark:     #991b1b;
+
+      --color-orange:       #f59e0b;
+      --color-orange-light: #fef3c7;
+      --color-orange-dark:  #92400e;
+
+      --color-blue:         #3b82f6;
+      --color-blue-light:   #dbeafe;
+      --color-blue-dark:    #1e40af;
+
+      --color-purple:       #8b5cf6;
+      --color-purple-light: #ede9fe;
+      --color-purple-dark:  #5b21b6;
+
+      --color-slate:        #64748b;
+      --color-slate-light:  #f8fafc;
+
+      --sidebar-width: 240px;
+      --content-max:   860px;
+      --radius-sm:     6px;
+      --radius-md:     10px;
+      --radius-lg:     16px;
+
+      --shadow-sm: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+      --shadow-md: 0 4px 12px rgba(0,0,0,.10), 0 2px 4px rgba(0,0,0,.06);
+      --shadow-lg: 0 10px 30px rgba(0,0,0,.12), 0 4px 8px rgba(0,0,0,.06);
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; font-size: 16px; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--color-bg);
+      color: var(--color-text-primary);
+      line-height: 1.6;
+    }
+    a { color: var(--color-blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ============================================================
+       TOP HEADER
+    ============================================================ */
+    .site-header {
+      background: var(--color-header-bg);
+      color: var(--color-header-text);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 12px rgba(0,0,0,.3);
+    }
+    .site-header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2rem;
+      height: 64px;
+      max-width: 1400px;
+      margin: 0 auto;
+      gap: 1rem;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      min-width: 0;
+    }
+    .project-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 18px;
+    }
+    .project-name {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .project-name span { color: #94a3b8; font-weight: 400; }
+    .header-divider {
+      width: 1px;
+      height: 28px;
+      background: #334155;
+      flex-shrink: 0;
+    }
+    .phase-label {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-shrink: 0;
+    }
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+    .meta-chip-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #475569;
+    }
+    .gate-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--color-green);
+      color: #fff;
+      border-radius: 999px;
+      padding: 0.3rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      box-shadow: 0 0 0 3px rgba(16,185,129,.25);
+    }
+
+    /* ============================================================
+       LAYOUT
+    ============================================================ */
+    .layout {
+      display: flex;
+      max-width: 1400px;
+      margin: 0 auto;
+      min-height: calc(100vh - 64px);
+    }
+
+    /* --- Sidebar --- */
+    .sidebar {
+      width: var(--sidebar-width);
+      flex-shrink: 0;
+      position: sticky;
+      top: 64px;
+      height: calc(100vh - 64px);
+      overflow-y: auto;
+      background: var(--color-surface);
+      border-right: 1px solid var(--color-border);
+      padding: 1.5rem 0;
+    }
+    .sidebar-section-label {
+      padding: 0 1.25rem 0.5rem;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--color-text-muted);
+    }
+    .sidebar-nav { list-style: none; }
+    .sidebar-nav li a {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 1.25rem;
+      font-size: 0.8125rem;
+      color: var(--color-text-secondary);
+      border-left: 3px solid transparent;
+      transition: all 0.15s;
+    }
+    .sidebar-nav li a:hover {
+      color: var(--color-text-primary);
+      background: var(--color-bg);
+      border-left-color: var(--color-blue);
+      text-decoration: none;
+    }
+    .sidebar-nav li a .nav-icon { font-size: 0.875rem; opacity: 0.7; }
+    .sidebar-divider {
+      height: 1px;
+      background: var(--color-border);
+      margin: 1rem 0;
+    }
+
+    /* --- Main content --- */
+    .main-content {
+      flex: 1;
+      min-width: 0;
+      padding: 2.5rem 2rem;
+    }
+
+    /* ============================================================
+       SECTIONS
+    ============================================================ */
+    .report-section {
+      background: var(--color-surface);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--color-border);
+      margin-bottom: 2rem;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 0.875rem;
+      padding: 1.25rem 1.75rem;
+      border-bottom: 1px solid var(--color-border);
+      background: var(--color-slate-light);
+    }
+    .section-icon-wrapper {
+      width: 38px; height: 38px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.125rem;
+      flex-shrink: 0;
+    }
+    .section-icon-wrapper.blue   { background: var(--color-blue-light); }
+    .section-icon-wrapper.green  { background: var(--color-green-light); }
+    .section-icon-wrapper.red    { background: var(--color-red-light); }
+    .section-icon-wrapper.purple { background: var(--color-purple-light); }
+    .section-icon-wrapper.orange { background: var(--color-orange-light); }
+    .section-icon-wrapper.slate  { background: #e2e8f0; }
+    .section-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--color-text-primary);
+      letter-spacing: -0.02em;
+    }
+    .section-subtitle {
+      font-size: 0.8rem;
+      color: var(--color-text-muted);
+      margin-top: 0.125rem;
+    }
+    .section-body { padding: 1.75rem; }
+
+    /* ============================================================
+       KPI CARDS
+    ============================================================ */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .kpi-card {
+      background: var(--color-bg);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      padding: 1.25rem 1rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .kpi-card.p0::before { background: var(--color-red); }
+    .kpi-card.p1::before { background: var(--color-orange); }
+    .kpi-card.p2::before { background: var(--color-blue); }
+    .kpi-card.p3::before { background: #94a3b8; }
+    .kpi-number {
+      font-size: 2.5rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.04em;
+    }
+    .kpi-card.p0 .kpi-number { color: var(--color-red); }
+    .kpi-card.p1 .kpi-number { color: var(--color-orange); }
+    .kpi-card.p2 .kpi-number { color: var(--color-blue); }
+    .kpi-card.p3 .kpi-number { color: #94a3b8; }
+    .kpi-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-top: 0.375rem;
+    }
+    .kpi-card.p0 .kpi-label { color: var(--color-red-dark); }
+    .kpi-card.p1 .kpi-label { color: var(--color-orange-dark); }
+    .kpi-card.p2 .kpi-label { color: var(--color-blue-dark); }
+    .kpi-card.p3 .kpi-label { color: var(--color-slate); }
+    .kpi-desc {
+      font-size: 0.7rem;
+      color: var(--color-text-muted);
+      margin-top: 0.25rem;
+      line-height: 1.4;
+    }
+
+    /* ============================================================
+       CALLOUT BOXES
+    ============================================================ */
+    .callout {
+      border-radius: var(--radius-md);
+      padding: 1.125rem 1.375rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      gap: 0.875rem;
+      align-items: flex-start;
+    }
+    .callout.purple {
+      background: var(--color-purple-light);
+      border: 1px solid #c4b5fd;
+    }
+    .callout.blue {
+      background: var(--color-blue-light);
+      border: 1px solid #93c5fd;
+    }
+    .callout.orange {
+      background: var(--color-orange-light);
+      border: 1px solid #fcd34d;
+    }
+    .callout.red {
+      background: var(--color-red-light);
+      border: 1px solid #fca5a5;
+    }
+    .callout.green {
+      background: var(--color-green-light);
+      border: 1px solid #6ee7b7;
+    }
+    .callout-icon { font-size: 1.25rem; flex-shrink: 0; line-height: 1.5; }
+    .callout-body { flex: 1; min-width: 0; }
+    .callout-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-bottom: 0.25rem;
+    }
+    .callout.purple .callout-title { color: var(--color-purple-dark); }
+    .callout.blue   .callout-title { color: var(--color-blue-dark); }
+    .callout.orange .callout-title { color: var(--color-orange-dark); }
+    .callout.red    .callout-title { color: var(--color-red-dark); }
+    .callout.green  .callout-title { color: var(--color-green-dark); }
+    .callout-text {
+      font-size: 0.875rem;
+      color: var(--color-text-secondary);
+      line-height: 1.55;
+    }
+    .callout-text strong { color: var(--color-text-primary); }
+
+    /* ============================================================
+       TABLES
+    ============================================================ */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+    .data-table th {
+      background: var(--color-slate-light);
+      color: var(--color-text-secondary);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0.625rem 0.875rem;
+      text-align: left;
+      border-bottom: 2px solid var(--color-border);
+      white-space: nowrap;
+    }
+    .data-table td {
+      padding: 0.625rem 0.875rem;
+      border-bottom: 1px solid var(--color-border-light);
+      vertical-align: top;
+      line-height: 1.5;
+    }
+    .data-table tbody tr:nth-child(even) td { background: #fafbfc; }
+    .data-table tbody tr:last-child td { border-bottom: none; }
+    .data-table tbody tr:hover td { background: #f0f4ff; }
+    .data-table .req-id {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--color-text-secondary);
+      white-space: nowrap;
+    }
+    .data-table .req-text {
+      color: var(--color-text-primary);
+      max-width: 500px;
+    }
+    .data-table .req-source {
+      font-size: 0.78rem;
+      color: var(--color-text-muted);
+      font-style: italic;
+      max-width: 220px;
+    }
+
+    /* Muted rows for P3 */
+    .row-muted td {
+      opacity: 0.55;
+    }
+    .row-muted:hover td { opacity: 1 !important; }
+
+    /* ============================================================
+       PRIORITY BADGES
+    ============================================================ */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      border-radius: 999px;
+      padding: 0.2rem 0.6rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .badge.p0 { background: var(--color-red-light);    color: var(--color-red-dark); }
+    .badge.p1 { background: var(--color-orange-light); color: var(--color-orange-dark); }
+    .badge.p2 { background: var(--color-blue-light);   color: var(--color-blue-dark); }
+    .badge.p3 { background: #f1f5f9;                  color: #64748b; }
+    .badge.pass { background: var(--color-green-light); color: var(--color-green-dark); }
+    .badge.high { background: var(--color-red-light);   color: var(--color-red-dark); }
+    .badge.medium { background: var(--color-orange-light); color: var(--color-orange-dark); }
+    .badge.low  { background: var(--color-green-light); color: var(--color-green-dark); }
+    .badge.critical { background: #0f172a; color: #f8fafc; }
+
+    /* ============================================================
+       DOMAIN GROUPS (collapsible)
+    ============================================================ */
+    .domain-group {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      margin-bottom: 1rem;
+      overflow: hidden;
+    }
+    .domain-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.875rem 1.125rem;
+      background: var(--color-slate-light);
+      cursor: pointer;
+      user-select: none;
+      border-bottom: 1px solid var(--color-border);
+      transition: background 0.15s;
+    }
+    .domain-header:hover { background: #eef2f7; }
+    .domain-header-left {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .domain-title {
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: var(--color-text-primary);
+    }
+    .domain-badges { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .domain-chevron {
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+      transition: transform 0.2s;
+    }
+    .domain-group.open .domain-chevron { transform: rotate(180deg); }
+    .domain-body {
+      display: none;
+      overflow-x: auto;
+    }
+    .domain-group.open .domain-body { display: block; }
+
+    /* ============================================================
+       BUSINESS RULES LIST
+    ============================================================ */
+    .rules-list { list-style: none; }
+    .rules-list li {
+      display: flex;
+      gap: 1rem;
+      padding: 0.875rem 0;
+      border-bottom: 1px solid var(--color-border-light);
+      align-items: flex-start;
+    }
+    .rules-list li:last-child { border-bottom: none; }
+    .rule-id {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--color-blue-dark);
+      background: var(--color-blue-light);
+      border-radius: var(--radius-sm);
+      padding: 0.2rem 0.5rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-top: 0.1rem;
+    }
+    .rule-text {
+      font-size: 0.9rem;
+      color: var(--color-text-primary);
+      line-height: 1.55;
+    }
+
+    /* ============================================================
+       EPIC CARDS
+    ============================================================ */
+    .epic-card {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      margin-bottom: 1.25rem;
+      overflow: hidden;
+    }
+    .epic-card.p0 { border-left: 4px solid var(--color-red); }
+    .epic-card.p1 { border-left: 4px solid var(--color-orange); }
+    .epic-card-header {
+      padding: 1rem 1.25rem;
+      background: var(--color-slate-light);
+      border-bottom: 1px solid var(--color-border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .epic-card.p0 .epic-card-header { background: #fff5f5; }
+    .epic-id {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--color-text-muted);
+      margin-bottom: 0.25rem;
+    }
+    .epic-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--color-text-primary);
+    }
+    .epic-body { padding: 1.25rem; }
+    .epic-story {
+      background: var(--color-purple-light);
+      border: 1px solid #c4b5fd;
+      border-radius: var(--radius-md);
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.125rem;
+    }
+    .epic-story-label {
+      font-size: 0.6875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--color-purple-dark);
+      margin-bottom: 0.5rem;
+    }
+    .epic-story-text {
+      font-size: 0.9375rem;
+      color: var(--color-text-primary);
+      line-height: 1.6;
+      font-style: italic;
+    }
+    .epic-scenarios-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--color-text-muted);
+      margin-bottom: 0.625rem;
+    }
+    .scenario {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 0.625rem;
+      overflow: hidden;
+    }
+    .scenario-header {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      padding: 0.625rem 0.875rem;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s;
+    }
+    .scenario-header:hover { opacity: 0.85; }
+    .scenario.happy  .scenario-header { background: var(--color-green-light);  border-bottom: 1px solid #6ee7b7; }
+    .scenario.error  .scenario-header { background: var(--color-orange-light); border-bottom: 1px solid #fcd34d; }
+    .scenario.edge   .scenario-header { background: var(--color-blue-light);   border-bottom: 1px solid #93c5fd; }
+    .scenario-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .scenario.happy  .scenario-title { color: var(--color-green-dark); }
+    .scenario.error  .scenario-title { color: var(--color-orange-dark); }
+    .scenario.edge   .scenario-title { color: var(--color-blue-dark); }
+    .scenario-chevron { margin-left: auto; font-size: 0.7rem; transition: transform 0.2s; }
+    .scenario.open .scenario-chevron { transform: rotate(180deg); }
+    .scenario-body {
+      display: none;
+      padding: 0.875rem 1rem;
+      background: var(--color-surface);
+    }
+    .scenario.open .scenario-body { display: block; }
+    .scenario-steps { list-style: none; font-size: 0.875rem; }
+    .scenario-steps li {
+      padding: 0.3rem 0;
+      border-bottom: 1px solid var(--color-border-light);
+      display: flex;
+      gap: 0.625rem;
+    }
+    .scenario-steps li:last-child { border-bottom: none; }
+    .step-keyword {
+      font-weight: 700;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      min-width: 48px;
+      flex-shrink: 0;
+      margin-top: 0.15rem;
+    }
+    .step-given  { color: var(--color-blue-dark); }
+    .step-when   { color: var(--color-purple-dark); }
+    .step-then   { color: var(--color-green-dark); }
+    .step-and    { color: var(--color-text-muted); }
+
+    /* ============================================================
+       NFR HIGHLIGHT
+    ============================================================ */
+    .nfr-highlight {
+      background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 100%);
+      border: 2px solid var(--color-orange);
+      border-radius: var(--radius-sm);
+    }
+    .nfr-highlight td { font-weight: 600; }
+    .nfr-kill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      background: #0f172a;
+      color: #fbbf24;
+      border-radius: var(--radius-sm);
+      padding: 0.15rem 0.5rem;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-left: 0.5rem;
+    }
+
+    /* ============================================================
+       OPEN QUESTION CALLOUTS
+    ============================================================ */
+    .oq-list { list-style: none; }
+    .oq-item {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1rem;
+      background: var(--color-blue-light);
+      border: 1px solid #93c5fd;
+      border-radius: var(--radius-md);
+      padding: 1rem 1.125rem;
+      align-items: flex-start;
+    }
+    .oq-number {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: var(--color-blue);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .oq-body { flex: 1; }
+    .oq-title {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--color-blue-dark);
+      margin-bottom: 0.25rem;
+    }
+    .oq-text {
+      font-size: 0.875rem;
+      color: var(--color-text-secondary);
+      line-height: 1.55;
+    }
+
+    /* ============================================================
+       RISK TABLE
+    ============================================================ */
+    .prob-high   { color: var(--color-red-dark);    background: var(--color-red-light);    }
+    .prob-medium { color: var(--color-orange-dark); background: var(--color-orange-light); }
+    .prob-low    { color: var(--color-green-dark);  background: var(--color-green-light);  }
+    .impact-critical { color: #fff; background: #0f172a; }
+    .impact-high     { color: var(--color-red-dark);    background: var(--color-red-light);    }
+    .impact-medium   { color: var(--color-orange-dark); background: var(--color-orange-light); }
+    .impact-low      { color: var(--color-green-dark);  background: var(--color-green-light);  }
+    .risk-pill {
+      display: inline-block;
+      border-radius: var(--radius-sm);
+      padding: 0.15rem 0.55rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* ============================================================
+       GATE FOOTER
+    ============================================================ */
+    .gate-footer {
+      background: var(--color-header-bg);
+      color: var(--color-header-text);
+      border-radius: var(--radius-lg);
+      padding: 2rem 2rem;
+      margin-bottom: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .gate-footer-left { flex: 1; min-width: 0; }
+    .gate-footer-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.375rem;
+    }
+    .gate-footer-sub {
+      font-size: 0.875rem;
+      color: #94a3b8;
+    }
+    .gate-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1.25rem;
+    }
+    .gate-item {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: var(--radius-sm);
+      padding: 0.35rem 0.75rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+    .gate-check { color: var(--color-green); font-size: 0.875rem; }
+    .cta-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: var(--color-green);
+      color: #fff;
+      border-radius: var(--radius-md);
+      padding: 0.875rem 1.75rem;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      box-shadow: 0 0 0 4px rgba(16,185,129,.2);
+      white-space: nowrap;
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .cta-button:hover { background: #059669; text-decoration: none; }
+
+    /* ============================================================
+       ARCH IMPLICATIONS TABLE
+    ============================================================ */
+    .arch-table td:first-child {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--color-purple-dark);
+      white-space: nowrap;
+    }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .main-content { padding: 1.5rem 1rem; }
+      .site-header-inner { padding: 0 1rem; }
+      .meta-chip { display: none; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .gate-footer { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============================================================
+     TOP HEADER
+============================================================ -->
+<header class="site-header">
+  <div class="site-header-inner">
+    <div class="header-left">
+      <div class="project-icon">&#128269;</div>
+      <div>
+        <div class="project-name">claude-code-reviewer <span>/ Stakeholder Review</span></div>
+      </div>
+      <div class="header-divider"></div>
+      <div class="phase-label">Phase 1 &mdash; Requirements</div>
+    </div>
+    <div class="header-right">
+      <div class="meta-chip"><div class="meta-chip-dot"></div> 2026-03-19</div>
+      <div class="meta-chip"><div class="meta-chip-dot"></div> microsoft-enterprise</div>
+      <div class="gate-badge">&#10003; All Gates Passed</div>
+    </div>
+  </div>
+</header>
+
+<!-- ============================================================
+     LAYOUT
+============================================================ -->
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-section-label">Report Sections</div>
+    <ul class="sidebar-nav">
+      <li><a href="#summary"><span class="nav-icon">&#128202;</span> Requirements Summary</a></li>
+      <li><a href="#functional"><span class="nav-icon">&#9989;</span> Functional Requirements</a></li>
+      <li><a href="#business-rules"><span class="nav-icon">&#128218;</span> Business Rules</a></li>
+      <li><a href="#traceability"><span class="nav-icon">&#128279;</span> Traceability Matrix</a></li>
+    </ul>
+    <div class="sidebar-divider"></div>
+    <ul class="sidebar-nav">
+      <li><a href="#nfr"><span class="nav-icon">&#9889;</span> Non-Functional Req.</a></li>
+      <li><a href="#epics"><span class="nav-icon">&#127775;</span> Epics</a></li>
+    </ul>
+    <div class="sidebar-divider"></div>
+    <ul class="sidebar-nav">
+      <li><a href="#handoff"><span class="nav-icon">&#128640;</span> Phase 2 Handoff</a></li>
+      <li><a href="#gates"><span class="nav-icon">&#127947;</span> Gate Status</a></li>
+    </ul>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- ========================================================
+         SECTION 1: REQUIREMENTS SUMMARY
+    ======================================================== -->
+    <section id="summary" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper blue">&#128202;</div>
+        <div>
+          <div class="section-title">Requirements Summary</div>
+          <div class="section-subtitle">25 functional requirements &bull; 16 NFRs &bull; 6 epics across 5 domains</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card p0">
+            <div class="kpi-number">11</div>
+            <div class="kpi-label">P0 &mdash; Launch Blockers</div>
+            <div class="kpi-desc">Must be present for v1 to ship</div>
+          </div>
+          <div class="kpi-card p1">
+            <div class="kpi-number">9</div>
+            <div class="kpi-label">P1 &mdash; Core Value</div>
+            <div class="kpi-desc">v1 is limited without these</div>
+          </div>
+          <div class="kpi-card p2">
+            <div class="kpi-number">2</div>
+            <div class="kpi-label">P2 &mdash; Enhances</div>
+            <div class="kpi-desc">Nice to have; deferred to v1.1</div>
+          </div>
+          <div class="kpi-card p3">
+            <div class="kpi-number">3</div>
+            <div class="kpi-label">P3 &mdash; Future</div>
+            <div class="kpi-desc">Roadmap; explicitly out of v1</div>
+          </div>
+        </div>
+
+        <!-- Primary callout -->
+        <div class="callout purple">
+          <div class="callout-icon">&#11088;</div>
+          <div class="callout-body">
+            <div class="callout-title">The Single Most Important Requirement</div>
+            <div class="callout-text">
+              <strong>FR-006 &mdash; The Story Narrative.</strong> Everything else supports this.
+              A technically correct report that reads like a scattered list of changes has failed.
+              The product exists to give developers a cohesive, connected arc of what the AI did and why &mdash;
+              not a bullet list of diffs.
+            </div>
+          </div>
+        </div>
+
+        <!-- Domain breakdown table -->
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>P0</th>
+              <th>P1</th>
+              <th>P2</th>
+              <th>P3</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Report Generation</strong></td>
+              <td><span class="badge p0">3</span></td>
+              <td><span class="badge p1">2</span></td>
+              <td><span class="badge p2">1</span></td>
+              <td><span class="badge p3">0</span></td>
+              <td><strong>6</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Story Narrative</strong></td>
+              <td><span class="badge p0">2</span></td>
+              <td><span class="badge p1">2</span></td>
+              <td><span class="badge p2">0</span></td>
+              <td><span class="badge p3">0</span></td>
+              <td><strong>4</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Cross-File Connections</strong></td>
+              <td><span class="badge p0">2</span></td>
+              <td><span class="badge p1">2</span></td>
+              <td><span class="badge p2">0</span></td>
+              <td><span class="badge p3">0</span></td>
+              <td><strong>4</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Per-File Detail</strong></td>
+              <td><span class="badge p0">2</span></td>
+              <td><span class="badge p1">2</span></td>
+              <td><span class="badge p2">0</span></td>
+              <td><span class="badge p3">0</span></td>
+              <td><strong>4</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Quick / Deep Mode</strong></td>
+              <td><span class="badge p0">2</span></td>
+              <td><span class="badge p1">1</span></td>
+              <td><span class="badge p2">0</span></td>
+              <td><span class="badge p3">0</span></td>
+              <td><strong>3</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Configuration / Toggle</strong></td>
+              <td><span class="badge p0">2</span></td>
+              <td><span class="badge p1">1</span></td>
+              <td><span class="badge p2">1</span></td>
+              <td><span class="badge p3">3</span></td>
+              <td><strong>7</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Security &amp; Access Control</strong></td>
+              <td><span class="badge p0">3</span></td>
+              <td><span class="badge p1">0</span></td>
+              <td><span class="badge p2">0</span></td>
+              <td><span class="badge p3">0</span></td>
+              <td><strong>3</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 2: FUNCTIONAL REQUIREMENTS
+    ======================================================== -->
+    <section id="functional" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper green">&#9989;</div>
+        <div>
+          <div class="section-title">Functional Requirements</div>
+          <div class="section-subtitle">Grouped by domain &mdash; click a domain header to expand</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <div class="callout blue">
+          <div class="callout-icon">&#8505;</div>
+          <div class="callout-body">
+            <div class="callout-title">Reading this section</div>
+            <div class="callout-text">
+              <span class="badge p0">P0</span> requirements are launch blockers for v1.
+              <span class="badge p1">P1</span> requirements complete the full value proposition.
+              <span class="badge p2">P2</span> requirements are deferred to v1.1.
+              <span class="badge p3">P3</span> requirements are roadmap items, explicitly out of scope for v1 &mdash; shown muted.
+            </div>
+          </div>
+        </div>
+
+        <!-- Domain: Report Generation -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Report Generation</div>
+              <div class="domain-badges">
+                <span class="badge p0">3 P0</span>
+                <span class="badge p1">2 P1</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="req-id">FR-001</td>
+                  <td class="req-text">The system SHALL generate a change review report scoped to changes made during the current Claude Code session</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Discovery: session scope = current Claude session</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-002</td>
+                  <td class="req-text">The system SHALL read changed files using <code>git diff</code> between the session-start state and current working directory</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Discovery: git diff is source of truth</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-003</td>
+                  <td class="req-text">The system SHALL produce output as a self-contained HTML file written to <code>.claude/reviews/</code> in the target project</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Discovery: output location = <code>.claude/reviews/</code></td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-004</td>
+                  <td class="req-text">The system SHALL name report files with a timestamp: <code>YYYYMMDD-HHMMSS-review.html</code></td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">Discovery: reports saved for record</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-005</td>
+                  <td class="req-text">The system SHALL NOT auto-open the report &mdash; the developer opens it when ready</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">Discovery: stakeholder preference</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Domain: Story Narrative -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Story Narrative</div>
+              <div class="domain-badges">
+                <span class="badge p0">2 P0</span>
+                <span class="badge p1">2 P1</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr style="background: #fffbeb;">
+                  <td class="req-id">FR-006</td>
+                  <td class="req-text">
+                    <strong>The system SHALL open every report with a cohesive story narrative that explains the entire session as a single connected arc &mdash; not a list of changes</strong>
+                    <span class="nfr-kill-tag">&#11088; Primary Req.</span>
+                  </td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">"it tells a story and less like a scattered series of changes" &mdash; primary UX principle</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-007</td>
+                  <td class="req-text">The system SHALL explain WHY each change was made, not just what changed</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Core problem statement verbatim</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-008</td>
+                  <td class="req-text">The system SHALL explain trade-offs and alternatives considered by the AI where they can be inferred</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">"honest about trade-offs" success criterion</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-009</td>
+                  <td class="req-text">The system SHALL scale explanation depth proportionally &mdash; simple changes get brief context, complex changes get full rationale</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">"proportional depth" success criterion</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Domain: Cross-File Connections -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Cross-File Connections</div>
+              <div class="domain-badges">
+                <span class="badge p0">2 P0</span>
+                <span class="badge p1">2 P1</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="req-id">FR-010</td>
+                  <td class="req-text">The system SHALL identify and display causal relationships between file changes (File A was changed because of / in support of File B)</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">v1 MUST-nail feature</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-011</td>
+                  <td class="req-text">The system SHALL present cross-file connections as: (1) story summary at top, (2) connection table, (3) per-file detail &mdash; in that order</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">"progressive disclosure &mdash; high level first"</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-012</td>
+                  <td class="req-text">The system SHALL render a visual dependency representation showing file relationships</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">Stakeholder selected as desired</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-013</td>
+                  <td class="req-text">The connection table SHALL include: File, Changed Because Of, Relationship Type, Impact</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">Derived from connection view requirements</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Domain: Per-File Detail -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Per-File Detail</div>
+              <div class="domain-badges">
+                <span class="badge p0">2 P0</span>
+                <span class="badge p1">2 P1</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="req-id">FR-014</td>
+                  <td class="req-text">The system SHALL provide a dedicated section for each changed file explaining the changes made within it</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Per-file explanation required</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-015</td>
+                  <td class="req-text">The system SHALL explain changes at the code block or method level for significant changes</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">"three line change within a class file &mdash; why?"</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-016</td>
+                  <td class="req-text">The system SHALL be language and stack agnostic &mdash; it SHALL NOT hardcode any language-specific logic</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Constraint: must work on any codebase</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-017</td>
+                  <td class="req-text">The system SHALL handle edge cases gracefully: deleted files, renamed files, binary files, empty diffs</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">NFR derived from reliability constraint</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Domain: Quick / Deep Mode -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Quick / Deep Mode</div>
+              <div class="domain-badges">
+                <span class="badge p0">2 P0</span>
+                <span class="badge p1">1 P1</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="req-id">FR-018</td>
+                  <td class="req-text">The system SHALL support two narrative modes selectable at runtime: Quick and Deep</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">"let me decide per-session &mdash; quick vs deep"</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-019</td>
+                  <td class="req-text">Quick mode SHALL produce a brief story summary + connection table with minimal token usage</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Token overhead kill constraint</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-020</td>
+                  <td class="req-text">Deep mode SHALL produce the full narrative: story + connection table + visual graph + per-file deep explanation</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">Stakeholder wants full depth on demand</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Domain: Configuration / Toggle -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Configuration / Toggle</div>
+              <div class="domain-badges">
+                <span class="badge p0">2 P0</span>
+                <span class="badge p1">1 P1</span>
+                <span class="badge p2">1 P2</span>
+                <span class="badge p3">3 P3</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="req-id">FR-021</td>
+                  <td class="req-text">The system SHALL be invokable on-demand via a <code>/review-changes</code> slash command</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Toggle = slash command</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-022</td>
+                  <td class="req-text">The system SHALL support an auto-mode that generates a review automatically at the end of every Claude session when enabled</td>
+                  <td><span class="badge p1">P1</span></td>
+                  <td class="req-source">"both &mdash; slash command AND auto-mode"</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-023</td>
+                  <td class="req-text">The system SHALL be installable as a Claude Code skill with no external dependencies</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">Constraint: must live in Claude Code ecosystem</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-024</td>
+                  <td class="req-text">Auto-mode SHALL be disabled by default</td>
+                  <td><span class="badge p2">P2</span></td>
+                  <td class="req-source">"manual by default, opt into auto"</td>
+                </tr>
+                <tr class="row-muted">
+                  <td class="req-id">FR-025</td>
+                  <td class="req-text">The system SHALL support a watermark-based "changes since last review" scope as a v2 enhancement</td>
+                  <td><span class="badge p3">P3</span></td>
+                  <td class="req-source">"stagegate-ish thing in future releases"</td>
+                </tr>
+                <tr class="row-muted">
+                  <td class="req-id">FR-026</td>
+                  <td class="req-text">The system SHALL support GitHub/PR integration</td>
+                  <td><span class="badge p3">P3</span></td>
+                  <td class="req-source">Explicitly out of scope for v1</td>
+                </tr>
+                <tr class="row-muted">
+                  <td class="req-id">FR-027</td>
+                  <td class="req-text">The system SHALL support historical search across past reviews</td>
+                  <td><span class="badge p3">P3</span></td>
+                  <td class="req-source">Explicitly out of scope for v1</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Domain: Security & Access Control -->
+        <div class="domain-group open">
+          <div class="domain-header" onclick="toggleDomain(this)">
+            <div class="domain-header-left">
+              <div class="domain-title">Security &amp; Access Control</div>
+              <div class="domain-badges">
+                <span class="badge p0">3 P0</span>
+              </div>
+            </div>
+            <div class="domain-chevron">&#9660;</div>
+          </div>
+          <div class="domain-body">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Requirement</th><th>Priority</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="req-id">FR-028</td>
+                  <td class="req-text">The system SHALL NOT implement its own authentication &mdash; access is controlled entirely by the host OS and Claude Code session</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">SOC 2 CC6.1: tool is local-only; OS filesystem permissions are the authentication boundary</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-029</td>
+                  <td class="req-text">The system SHALL only read files within the current project directory &mdash; it SHALL NOT traverse or read files outside the project root</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">SOC 2 CC6.1: authorization boundary = project root</td>
+                </tr>
+                <tr>
+                  <td class="req-id">FR-030</td>
+                  <td class="req-text">The system SHALL inherit the authorization context of the Claude Code session that invokes it &mdash; no elevated permissions are required or requested</td>
+                  <td><span class="badge p0">P0</span></td>
+                  <td class="req-source">SOC 2 CC6.1: principle of least privilege</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 3: BUSINESS RULES
+    ======================================================== -->
+    <section id="business-rules" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper orange">&#128218;</div>
+        <div>
+          <div class="section-title">Business Rules</div>
+          <div class="section-subtitle">5 invariants that govern system behavior regardless of mode</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <ul class="rules-list">
+          <li>
+            <div class="rule-id">BR-001</div>
+            <div class="rule-text">The tool explains AI decisions &mdash; it does not score, grade, or criticize them</div>
+          </li>
+          <li>
+            <div class="rule-id">BR-002</div>
+            <div class="rule-text">Report output must be fully understandable without the conversation that produced it</div>
+          </li>
+          <li>
+            <div class="rule-id">BR-003</div>
+            <div class="rule-text">No code content is sent to any external service or API for report generation</div>
+          </li>
+          <li>
+            <div class="rule-id">BR-004</div>
+            <div class="rule-text">Quick mode is the default when no mode is specified</div>
+          </li>
+          <li>
+            <div class="rule-id">BR-005</div>
+            <div class="rule-text">If there are no changes in the current session, the tool reports this clearly rather than generating an empty report</div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 4: TRACEABILITY MATRIX
+    ======================================================== -->
+    <section id="traceability" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper purple">&#128279;</div>
+        <div>
+          <div class="section-title">Traceability Matrix</div>
+          <div class="section-subtitle">Requirements linked back to Phase 0 pain points &amp; constraints</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Requirement(s)</th>
+              <th>Phase 0 Pain Point / Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge p0" style="margin-right:4px">FR-006</span><span class="badge p0">FR-007</span></td>
+              <td>"This whole holistic picture is missing every time code is changed by an agent"</td>
+            </tr>
+            <tr>
+              <td><span class="badge p0" style="margin-right:4px">FR-010</span><span class="badge p0">FR-011</span></td>
+              <td>"How does it play out in the grand scheme of things?"</td>
+            </tr>
+            <tr>
+              <td><span class="badge p0">FR-007</span></td>
+              <td>"Why did it make that three-line change?"</td>
+            </tr>
+            <tr>
+              <td><span class="badge p1">FR-008</span></td>
+              <td>"Offer insight as to why it made those decisions"</td>
+            </tr>
+            <tr>
+              <td><span class="badge p0" style="margin-right:4px">FR-018</span><span class="badge p0">FR-019</span></td>
+              <td>Token overhead kill constraint &mdash; tool must not meaningfully inflate session cost</td>
+            </tr>
+            <tr>
+              <td><span class="badge p0" style="margin-right:4px">FR-021</span><span class="badge p1">FR-022</span></td>
+              <td>Toggle requirement &mdash; "both slash command AND auto-mode"</td>
+            </tr>
+            <tr>
+              <td><span class="badge p0">FR-016</span></td>
+              <td>Language/stack agnostic constraint &mdash; works on any codebase</td>
+            </tr>
+            <tr>
+              <td><span class="badge p0">FR-003</span></td>
+              <td>Output written to <code>.claude/reviews/</code>, self-contained HTML, no external CDN</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 5: NON-FUNCTIONAL REQUIREMENTS
+    ======================================================== -->
+    <section id="nfr" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper red">&#9889;</div>
+        <div>
+          <div class="section-title">Non-Functional Requirements</div>
+          <div class="section-subtitle">16 NFRs across 5 categories &mdash; token overhead NFRs trace directly to the Phase 0 kill constraint</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <div class="callout orange">
+          <div class="callout-icon">&#9888;</div>
+          <div class="callout-body">
+            <div class="callout-title">Kill Constraint Traceability</div>
+            <div class="callout-text">
+              <strong>NFR-P03 and NFR-P04</strong> are highlighted throughout this section.
+              They trace directly to the Phase 0 kill constraint: the tool must not inflate session token cost
+              to the point where developers stop using it. Phase 2 must prototype and validate these thresholds
+              before Phase 3 planning begins.
+            </div>
+          </div>
+        </div>
+
+        <!-- Performance -->
+        <h3 style="font-size:0.9rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-muted);margin:0 0 0.75rem 0;">Performance</h3>
+        <div style="overflow-x:auto;margin-bottom:1.75rem;">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Requirement</th><th>Metric</th><th>Test Method</th><th>Priority</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="req-id">NFR-P01</td>
+                <td>Quick mode report generation time</td>
+                <td>&#8804; 10 seconds for sessions with &#8804; 10 changed files</td>
+                <td>Stopwatch from <code>/review-changes quick</code> to file written</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-P02</td>
+                <td>Deep mode report generation time</td>
+                <td>&#8804; 30 seconds for sessions with &#8804; 10 changed files</td>
+                <td>Stopwatch from <code>/review-changes deep</code> to file written</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+              <tr class="nfr-highlight">
+                <td class="req-id">NFR-P03</td>
+                <td>Quick mode token overhead <span class="nfr-kill-tag">&#9888; Kill Constraint</span></td>
+                <td>&#8804; 10% increase over baseline session token count</td>
+                <td>Compare Langfuse token counts: session with vs. without tool</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr class="nfr-highlight">
+                <td class="req-id">NFR-P04</td>
+                <td>Deep mode token overhead <span class="nfr-kill-tag">&#9888; Kill Constraint</span></td>
+                <td>&#8804; 35% increase over baseline session token count</td>
+                <td>Compare Langfuse token counts: session with vs. without tool</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-P05</td>
+                <td>Performance on large sessions</td>
+                <td>Quick &#8804; 20s, Deep &#8804; 60s for 11&ndash;30 changed files</td>
+                <td>Stopwatch with synthetic large-change test cases</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Security -->
+        <h3 style="font-size:0.9rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-muted);margin:0 0 0.75rem 0;">Security</h3>
+        <div style="overflow-x:auto;margin-bottom:1.75rem;">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Requirement</th><th>Metric</th><th>Test Method</th><th>Priority</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="req-id">NFR-S01</td>
+                <td>No code exfiltration</td>
+                <td>Zero bytes of source code sent to any external API during report generation</td>
+                <td>Network traffic inspection; code review of prompt construction</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-S02</td>
+                <td>Report stored locally</td>
+                <td>HTML reports written only to <code>.claude/reviews/</code> within the project directory</td>
+                <td>File system audit; confirm no remote writes</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-S03</td>
+                <td>No secrets in report</td>
+                <td>Report logic must not include <code>.env</code>, secrets, or credential files in diff scope</td>
+                <td>Inspect diff scoping logic; test with <code>.env</code> present</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Scalability -->
+        <h3 style="font-size:0.9rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-muted);margin:0 0 0.75rem 0;">Scalability</h3>
+        <div style="overflow-x:auto;margin-bottom:1.75rem;">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Requirement</th><th>Metric</th><th>Test Method</th><th>Priority</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="req-id">NFR-SC01</td>
+                <td>File count scaling</td>
+                <td>Usable output for sessions with up to 50 changed files</td>
+                <td>Test with 50-file synthetic session</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-SC02</td>
+                <td>Report storage growth</td>
+                <td>Each report &#8804; 500KB for typical sessions (&#8804; 10 files)</td>
+                <td>Measure file size of generated reports across test sessions</td>
+                <td><span class="badge p2">P2</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Reliability -->
+        <h3 style="font-size:0.9rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-muted);margin:0 0 0.75rem 0;">Reliability</h3>
+        <div style="overflow-x:auto;margin-bottom:1.75rem;">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Requirement</th><th>Metric</th><th>Test Method</th><th>Priority</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="req-id">NFR-R01</td>
+                <td>Empty diff handling</td>
+                <td>Reports "no changes detected" cleanly with exit code 0 when git diff is empty</td>
+                <td>Run tool on clean working directory</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-R02</td>
+                <td>Binary file handling</td>
+                <td>Skips binary files without crashing; notes their presence in report</td>
+                <td>Run tool on session that modified a binary file</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-R03</td>
+                <td>Deleted file handling</td>
+                <td>Documents deleted files in the report without errors</td>
+                <td>Run tool after deleting a file</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-R04</td>
+                <td>Renamed file handling</td>
+                <td>Correctly identifies renames (not as delete + add)</td>
+                <td>Run tool after <code>git mv</code> operation</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-R05</td>
+                <td>Not-a-git-repo handling</td>
+                <td>Reports clear error if invoked outside a git repository</td>
+                <td>Run tool in a non-git directory</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-R06</td>
+                <td>No git changes since session start</td>
+                <td>Handles the case where Claude made no tracked changes</td>
+                <td>Run tool after a session with only in-memory work</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Maintainability -->
+        <h3 style="font-size:0.9rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-muted);margin:0 0 0.75rem 0;">Maintainability</h3>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Requirement</th><th>Metric</th><th>Test Method</th><th>Priority</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="req-id">NFR-M01</td>
+                <td>Zero external runtime dependencies</td>
+                <td>Skill runs using only tools available in Claude Code (git, standard shell) &mdash; no pip/npm/additional setup</td>
+                <td>Fresh install test on clean machine</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-M02</td>
+                <td>Language agnosticism</td>
+                <td>Coherent output for Python, TypeScript, C#, Go, and Rust test cases</td>
+                <td>Run tool against 5 language-specific test diffs</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-M03</td>
+                <td>Self-contained HTML output</td>
+                <td>Report HTML opens and renders correctly in Chrome, Firefox, Edge without internet connection</td>
+                <td>Open report file offline in each browser</td>
+                <td><span class="badge p0">P0</span></td>
+              </tr>
+              <tr>
+                <td class="req-id">NFR-M04</td>
+                <td>Report must survive context loss</td>
+                <td>A developer not present in the session reads the report and correctly answers 4/5 "why" questions</td>
+                <td>Informal review test with a second reader</td>
+                <td><span class="badge p1">P1</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 6: EPICS
+    ======================================================== -->
+    <section id="epics" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper purple">&#127775;</div>
+        <div>
+          <div class="section-title">Epics</div>
+          <div class="section-subtitle">6 epics &mdash; 4 are P0 launch blockers &bull; click scenarios to expand</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <!-- E-001 -->
+        <div class="epic-card p0">
+          <div class="epic-card-header">
+            <div>
+              <div class="epic-id">E-001 &bull; Source: FR-006, FR-007</div>
+              <div class="epic-title">The Story &mdash; Cohesive Session Narrative</div>
+            </div>
+            <span class="badge p0">P0</span>
+          </div>
+          <div class="epic-body">
+            <div class="epic-story">
+              <div class="epic-story-label">User Story</div>
+              <div class="epic-story-text">
+                As a developer using Claude Code,<br>
+                I want a cohesive story at the top of every review report that explains the entire session as a single connected narrative,<br>
+                so that I understand what happened and why without reading a scattered list of changes.
+              </div>
+            </div>
+            <div class="epic-scenarios-label">Acceptance Scenarios</div>
+            <div class="scenario happy open">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 1 &mdash; Happy path: Multi-file session</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> Claude has made changes to 3+ files in a session to add a new feature</li>
+                  <li><span class="step-keyword step-when">When</span> I run <code>/review-changes</code></li>
+                  <li><span class="step-keyword step-then">Then</span> the report opens with a prose narrative (&ge; 2 paragraphs) that reads as a connected story: what was being built, the sequence of decisions, and how the pieces fit together</li>
+                  <li><span class="step-keyword step-and">And</span> the narrative mentions every changed file by name in context</li>
+                  <li><span class="step-keyword step-and">And</span> I do not need to ask Claude a follow-up question to understand what happened</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 2 &mdash; Edge case: Single file changed</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> Claude changed only one file</li>
+                  <li><span class="step-keyword step-when">When</span> I run <code>/review-changes</code></li>
+                  <li><span class="step-keyword step-then">Then</span> the story section still explains the WHY (not just what), even for a single-file change</li>
+                  <li><span class="step-keyword step-and">And</span> the story does not feel padded or repetitive</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario error">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 3 &mdash; Error: No changes</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> the current session has no tracked git changes</li>
+                  <li><span class="step-keyword step-when">When</span> I run <code>/review-changes</code></li>
+                  <li><span class="step-keyword step-then">Then</span> the tool outputs a clear message: "No changes detected in this session"</li>
+                  <li><span class="step-keyword step-and">And</span> no HTML report is generated</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- E-002 -->
+        <div class="epic-card p0">
+          <div class="epic-card-header">
+            <div>
+              <div class="epic-id">E-002 &bull; Source: FR-010, FR-011, FR-012, FR-013</div>
+              <div class="epic-title">Cross-File Connection View</div>
+            </div>
+            <span class="badge p0">P0</span>
+          </div>
+          <div class="epic-body">
+            <div class="epic-story">
+              <div class="epic-story-label">User Story</div>
+              <div class="epic-story-text">
+                As a developer reviewing AI-made changes,<br>
+                I want to see how changes across different files are causally connected,<br>
+                so that I understand the relationships between changes instead of seeing them as isolated edits.
+              </div>
+            </div>
+            <div class="epic-scenarios-label">Acceptance Scenarios</div>
+            <div class="scenario happy open">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 1 &mdash; Happy path: Interface + implementation + DI registration</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> Claude changed an interface file, its implementation, and a dependency injection registration</li>
+                  <li><span class="step-keyword step-when">When</span> I view the report</li>
+                  <li><span class="step-keyword step-then">Then</span> the connection table shows all three files with their relationships</li>
+                  <li><span class="step-keyword step-and">And</span> the story narrative explains this pattern as a single cohesive change</li>
+                  <li><span class="step-keyword step-and">And</span> the per-file sections link back to their related files</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 2 &mdash; Deep mode: Visual dependency graph</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I run <code>/review-changes deep</code></li>
+                  <li><span class="step-keyword step-when">When</span> the report renders</li>
+                  <li><span class="step-keyword step-then">Then</span> a visual dependency graph is present showing files as nodes and relationships as labeled edges</li>
+                  <li><span class="step-keyword step-and">And</span> the graph is rendered in pure HTML/CSS/SVG with no external dependencies</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario error">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 3 &mdash; Error: All changes are unrelated</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> Claude changed files that have no logical relationship to each other</li>
+                  <li><span class="step-keyword step-when">When</span> I view the connection table</li>
+                  <li><span class="step-keyword step-then">Then</span> the table notes "No cross-file dependencies detected" rather than fabricating relationships</li>
+                  <li><span class="step-keyword step-and">And</span> the story narrative still explains each change independently</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- E-003 -->
+        <div class="epic-card p0">
+          <div class="epic-card-header">
+            <div>
+              <div class="epic-id">E-003 &bull; Source: FR-021, FR-018, FR-019, FR-020</div>
+              <div class="epic-title">On-Demand Slash Command</div>
+            </div>
+            <span class="badge p0">P0</span>
+          </div>
+          <div class="epic-body">
+            <div class="epic-story">
+              <div class="epic-story-label">User Story</div>
+              <div class="epic-story-text">
+                As a developer using Claude Code,<br>
+                I want to invoke the review tool with a slash command and choose my depth mode,<br>
+                so that I control when reviews happen and how much token cost I incur.
+              </div>
+            </div>
+            <div class="epic-scenarios-label">Acceptance Scenarios</div>
+            <div class="scenario happy open">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 1 &mdash; Happy path: Quick mode</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I am in a Claude Code session with uncommitted changes</li>
+                  <li><span class="step-keyword step-when">When</span> I type <code>/review-changes quick</code> (or <code>/review-changes</code> with Quick as default)</li>
+                  <li><span class="step-keyword step-then">Then</span> a Quick report is generated and written to <code>.claude/reviews/YYYYMMDD-HHMMSS-review.html</code> within 10 seconds</li>
+                  <li><span class="step-keyword step-and">And</span> token overhead is &le; 10% of the session baseline</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario happy">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 2 &mdash; Happy path: Deep mode</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I am in a Claude Code session with uncommitted changes</li>
+                  <li><span class="step-keyword step-when">When</span> I type <code>/review-changes deep</code></li>
+                  <li><span class="step-keyword step-then">Then</span> a Deep report is generated and written to <code>.claude/reviews/</code> within 30 seconds</li>
+                  <li><span class="step-keyword step-and">And</span> token overhead is &le; 35% of the session baseline</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario error">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 3 &mdash; Error: Invoked outside git repo</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I run <code>/review-changes</code> in a directory that is not a git repository</li>
+                  <li><span class="step-keyword step-when">When</span> the tool attempts to read the diff</li>
+                  <li><span class="step-keyword step-then">Then</span> the tool returns a clear error: "Not a git repository. claude-code-reviewer requires a git repo."</li>
+                  <li><span class="step-keyword step-and">And</span> no partial report is written</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- E-004 -->
+        <div class="epic-card p0">
+          <div class="epic-card-header">
+            <div>
+              <div class="epic-id">E-004 &bull; Source: FR-014, FR-015, FR-016</div>
+              <div class="epic-title">Per-File Deep Explanation</div>
+            </div>
+            <span class="badge p0">P0 / P1</span>
+          </div>
+          <div class="epic-body">
+            <div class="epic-story">
+              <div class="epic-story-label">User Story</div>
+              <div class="epic-story-text">
+                As a developer reading a review report,<br>
+                I want each changed file to have its own explanation section,<br>
+                so that I can drill into any specific file and understand exactly what changed and why, at the method/block level.
+              </div>
+            </div>
+            <div class="epic-scenarios-label">Acceptance Scenarios</div>
+            <div class="scenario happy open">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 1 &mdash; Happy path: Method-level explanation</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> Claude changed a 3-line block inside a class method</li>
+                  <li><span class="step-keyword step-when">When</span> I view the per-file section for that file</li>
+                  <li><span class="step-keyword step-then">Then</span> the explanation describes what that specific block does, why those lines were added/changed, and how it connects to the broader goal</li>
+                  <li><span class="step-keyword step-and">And</span> the explanation does not just restate the diff in prose</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 2 &mdash; Language agnosticism</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> the changed file is Python, TypeScript, C#, Go, or any other language</li>
+                  <li><span class="step-keyword step-when">When</span> the per-file explanation is generated</li>
+                  <li><span class="step-keyword step-then">Then</span> the explanation is coherent and language-appropriate</li>
+                  <li><span class="step-keyword step-and">And</span> no language-specific logic is hardcoded in the tool</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 3 &mdash; Proportional depth</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> one file has a 1-line rename and another has a 50-line architectural change</li>
+                  <li><span class="step-keyword step-when">When</span> the report renders</li>
+                  <li><span class="step-keyword step-then">Then</span> the rename gets a brief 1-sentence explanation</li>
+                  <li><span class="step-keyword step-and">And</span> the architectural change gets a multi-paragraph explanation with trade-off discussion</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- E-005 -->
+        <div class="epic-card p1">
+          <div class="epic-card-header">
+            <div>
+              <div class="epic-id">E-005 &bull; Source: FR-022, FR-024</div>
+              <div class="epic-title">Auto-Mode</div>
+            </div>
+            <span class="badge p1">P1</span>
+          </div>
+          <div class="epic-body">
+            <div class="epic-story">
+              <div class="epic-story-label">User Story</div>
+              <div class="epic-story-text">
+                As a developer who uses Claude Code heavily,<br>
+                I want an auto-mode that generates a review at the end of every Claude session without me having to remember to run it,<br>
+                so that I always have a record of what happened even when I forget to ask.
+              </div>
+            </div>
+            <div class="epic-scenarios-label">Acceptance Scenarios</div>
+            <div class="scenario happy open">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 1 &mdash; Happy path: Auto-mode fires at session end</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> auto-mode is enabled</li>
+                  <li><span class="step-keyword step-and">And</span> Claude made changes during the session</li>
+                  <li><span class="step-keyword step-when">When</span> the Claude Code session ends (Stop hook fires)</li>
+                  <li><span class="step-keyword step-then">Then</span> a Quick review report is automatically generated and written to <code>.claude/reviews/</code></li>
+                  <li><span class="step-keyword step-and">And</span> the developer is notified the report is ready</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 2 &mdash; Auto-mode disabled by default</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> a fresh install of the skill</li>
+                  <li><span class="step-keyword step-when">When</span> I check whether auto-mode is on</li>
+                  <li><span class="step-keyword step-then">Then</span> auto-mode is disabled by default</li>
+                  <li><span class="step-keyword step-and">And</span> I must explicitly enable it</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario error">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 3 &mdash; Auto-mode with no changes</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> auto-mode is enabled</li>
+                  <li><span class="step-keyword step-and">And</span> Claude made no tracked changes in the session</li>
+                  <li><span class="step-keyword step-when">When</span> the session ends</li>
+                  <li><span class="step-keyword step-then">Then</span> no report is generated</li>
+                  <li><span class="step-keyword step-and">And</span> no error is thrown</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- E-006 -->
+        <div class="epic-card p0">
+          <div class="epic-card-header">
+            <div>
+              <div class="epic-id">E-006 &bull; Source: FR-003, FR-004, FR-005</div>
+              <div class="epic-title">Report Output Format</div>
+            </div>
+            <span class="badge p0">P0</span>
+          </div>
+          <div class="epic-body">
+            <div class="epic-story">
+              <div class="epic-story-label">User Story</div>
+              <div class="epic-story-text">
+                As a developer reviewing AI changes,<br>
+                I want the review output to be a professionally formatted HTML file saved in my project,<br>
+                so that I can open it when I'm ready, refer back to it later, and share it if needed.
+              </div>
+            </div>
+            <div class="epic-scenarios-label">Acceptance Scenarios</div>
+            <div class="scenario happy open">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 1 &mdash; Happy path: Report written to correct location</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I run <code>/review-changes</code></li>
+                  <li><span class="step-keyword step-when">When</span> the report is generated</li>
+                  <li><span class="step-keyword step-then">Then</span> it is written to <code>.claude/reviews/YYYYMMDD-HHMMSS-review.html</code> within the project root</li>
+                  <li><span class="step-keyword step-and">And</span> the <code>.claude/reviews/</code> directory is created if it doesn't exist</li>
+                  <li><span class="step-keyword step-and">And</span> the tool confirms the report path in its response</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 2 &mdash; Self-contained HTML</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I open the report while offline (no internet)</li>
+                  <li><span class="step-keyword step-when">When</span> the HTML loads in Chrome, Firefox, or Edge</li>
+                  <li><span class="step-keyword step-then">Then</span> the report renders fully &mdash; all styling, layout, and content present</li>
+                  <li><span class="step-keyword step-and">And</span> no external CDN requests are made</li>
+                </ul>
+              </div>
+            </div>
+            <div class="scenario edge">
+              <div class="scenario-header" onclick="toggleScenario(this)">
+                <span class="scenario-title">Scenario 3 &mdash; Report is readable without context</span>
+                <span class="scenario-chevron">&#9660;</span>
+              </div>
+              <div class="scenario-body">
+                <ul class="scenario-steps">
+                  <li><span class="step-keyword step-given">Given</span> I share the report with a colleague who was not in the session</li>
+                  <li><span class="step-keyword step-when">When</span> they read it</li>
+                  <li><span class="step-keyword step-then">Then</span> they understand what changes were made and why without needing to ask me</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 7: PHASE 2 HANDOFF
+    ======================================================== -->
+    <section id="handoff" class="report-section">
+      <div class="section-header">
+        <div class="section-icon-wrapper blue">&#128640;</div>
+        <div>
+          <div class="section-title">Phase 2 Handoff</div>
+          <div class="section-subtitle">Architectural implications, open questions, and risks for the Design phase</div>
+        </div>
+      </div>
+      <div class="section-body">
+
+        <!-- Architectural Implications -->
+        <h3 style="font-size:1rem;font-weight:700;color:var(--color-text-primary);margin-bottom:0.875rem;display:flex;align-items:center;gap:0.5rem;">
+          &#127959; Architectural Implications
+          <span style="font-size:0.75rem;font-weight:400;color:var(--color-text-muted);font-style:italic;">These NFRs directly constrain the Phase 2 design space</span>
+        </h3>
+
+        <div class="callout purple" style="margin-bottom:1.25rem;">
+          <div class="callout-icon">&#9997;</div>
+          <div class="callout-body">
+            <div class="callout-title">Design Constraint Notice</div>
+            <div class="callout-text">
+              Every row in the table below is a hard constraint &mdash; not a preference. Phase 2 must produce designs that satisfy all of them simultaneously.
+              The token overhead and zero-dependency constraints are the most constraining; they rule out several obvious architectural approaches.
+            </div>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;margin-bottom:2rem;">
+          <table class="data-table arch-table">
+            <thead>
+              <tr><th>NFR</th><th>Architectural Implication for Phase 2</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:linear-gradient(135deg,#fff7ed,#fef3c7);">
+                <td>NFR-P03<br><span class="nfr-kill-tag">&#9888; Kill</span></td>
+                <td>Cannot pass full file contents to the model. Must use diff-only, with aggressive summarization. Consider: diff chunking, structured prompts with tight output limits, or Haiku model for Quick mode.</td>
+              </tr>
+              <tr>
+                <td>NFR-S01</td>
+                <td>All processing must happen locally within Claude Code. No calls to external APIs. The narrative generation runs within the Claude session itself via the skill prompt.</td>
+              </tr>
+              <tr>
+                <td>NFR-S03</td>
+                <td>Diff scoping must explicitly exclude <code>.env</code>, <code>*.env</code>, <code>appsettings.*.json</code>, <code>secrets/**</code> from the diff before passing to the model.</td>
+              </tr>
+              <tr>
+                <td>NFR-M01</td>
+                <td>No Python scripts, no npm packages, no separate runtime. The skill must use only git (shell) + Claude's own reasoning. This rules out post-processing pipelines.</td>
+              </tr>
+              <tr>
+                <td>NFR-M03</td>
+                <td>All CSS and JS must be inlined. No Chart.js CDN, no Tailwind CDN. Everything embedded in the output file.</td>
+              </tr>
+              <tr>
+                <td>NFR-R05 / NFR-R06</td>
+                <td>Design must handle 4+ failure modes before the main generation path. Error handling is first-class, not an afterthought.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Open Questions -->
+        <h3 style="font-size:1rem;font-weight:700;color:var(--color-text-primary);margin-bottom:0.875rem;">&#10067; Open Questions &mdash; Phase 2 Must Resolve</h3>
+        <ol class="oq-list">
+          <li class="oq-item">
+            <div class="oq-number">1</div>
+            <div class="oq-body">
+              <div class="oq-title">Token architecture for Quick mode</div>
+              <div class="oq-text">What is the exact prompt design that keeps Quick mode under 10% overhead? The model needs enough context to explain the WHY, but not so much that it reads entire files. The diff-scoping and prompt compression strategy must be designed and validated in Phase 2 before Phase 3 planning.</div>
+            </div>
+          </li>
+          <li class="oq-item">
+            <div class="oq-number">2</div>
+            <div class="oq-body">
+              <div class="oq-title">Cross-file relationship detection</div>
+              <div class="oq-text">How does the tool infer that File A was changed <em>because of</em> File B? Is this purely AI inference from the diff, or does it need some structural analysis (e.g., import graph, call graph)? If AI inference only &mdash; is that reliable enough to be the v1 approach?</div>
+            </div>
+          </li>
+          <li class="oq-item">
+            <div class="oq-number">3</div>
+            <div class="oq-body">
+              <div class="oq-title">Visual dependency graph without external libraries</div>
+              <div class="oq-text">The P1 visual graph must render in pure HTML/CSS/SVG. How is it laid out? Auto-layout is complex &mdash; does v1 use a simplified fixed layout, or is this more of a v1.1 feature?</div>
+            </div>
+          </li>
+          <li class="oq-item">
+            <div class="oq-number">4</div>
+            <div class="oq-body">
+              <div class="oq-title">How does the skill detect "session start" for git diff scoping?</div>
+              <div class="oq-text">Claude Code doesn't expose session-start git state natively. Options: (a) store a git stash reference at session start, (b) diff against HEAD always, (c) require the developer to commit before the session. This is a design-level decision.</div>
+            </div>
+          </li>
+          <li class="oq-item">
+            <div class="oq-number">5</div>
+            <div class="oq-body">
+              <div class="oq-title">Auto-mode hook</div>
+              <div class="oq-text">The Stop hook fires at session end. Is that the right trigger, or should it be a PostToolUse hook on the last Edit/Write? What if the session ends with no changes &mdash; is the hook safe to fire with nothing to report?</div>
+            </div>
+          </li>
+          <li class="oq-item">
+            <div class="oq-number">6</div>
+            <div class="oq-body">
+              <div class="oq-title">Report structure contract</div>
+              <div class="oq-text">Phase 3 planning and Phase 4 implementation both need this locked. Phase 2 should define the exact HTML sections, their order, and the data model that populates them before planning begins.</div>
+            </div>
+          </li>
+        </ol>
+
+        <!-- Risks -->
+        <h3 style="font-size:1rem;font-weight:700;color:var(--color-text-primary);margin:1.5rem 0 0.875rem 0;">&#9888; Risks &amp; Ambiguities</h3>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Risk</th><th>Probability</th><th>Impact</th><th>Mitigation</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Quick mode can't stay under 10% token overhead without sacrificing narrative quality</td>
+                <td><span class="risk-pill prob-high">High</span></td>
+                <td><span class="risk-pill impact-critical">Critical</span></td>
+                <td>Design diff compression strategy in Phase 2; prototype early; be willing to revise the 10% threshold if quality demands it</td>
+              </tr>
+              <tr>
+                <td>Cross-file relationship detection is unreliable via AI inference alone</td>
+                <td><span class="risk-pill prob-medium">Medium</span></td>
+                <td><span class="risk-pill impact-high">High</span></td>
+                <td>Prototype the inference approach in Phase 2 with real diffs; define a fallback ("relationships uncertain") rather than fabricating connections</td>
+              </tr>
+              <tr>
+                <td>"Session start" git state is hard to capture reliably</td>
+                <td><span class="risk-pill prob-medium">Medium</span></td>
+                <td><span class="risk-pill impact-high">High</span></td>
+                <td>Resolve in Phase 2 design &mdash; this is a hard prerequisite for FR-001 / FR-002</td>
+              </tr>
+              <tr>
+                <td>Visual dependency graph is too complex for v1</td>
+                <td><span class="risk-pill prob-medium">Medium</span></td>
+                <td><span class="risk-pill impact-low">Low</span></td>
+                <td>Already P1 &mdash; if it can't be done cleanly in pure HTML, defer to v2</td>
+              </tr>
+              <tr>
+                <td>Story narrative quality degrades for very large sessions (20+ files)</td>
+                <td><span class="risk-pill prob-low">Low</span></td>
+                <td><span class="risk-pill impact-medium">Medium</span></td>
+                <td>Define a "session too large" warning threshold and graceful degradation path</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Recommended Starting Point -->
+        <div class="callout green" style="margin-top:1.5rem;margin-bottom:0;">
+          <div class="callout-icon">&#127919;</div>
+          <div class="callout-body">
+            <div class="callout-title">Recommended Starting Point for Phase 2</div>
+            <div class="callout-text">
+              Start with two things in parallel: <strong>(1) The HTML report contract</strong> &mdash; define exact sections, order, and data model. This is the output that all other design flows into. Lock this first.
+              <strong>(2) The token strategy prototype</strong> &mdash; build a proof-of-concept of the Quick mode diff &rarr; narrative prompt pipeline and measure token cost against the 10% threshold. This is the kill constraint; if it can't be solved, the architecture needs to change before Phase 3 begins.
+              Do not start designing the auto-mode hook or visual graph until the story narrative pipeline and HTML contract are validated.
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 8: GATE STATUS FOOTER
+    ======================================================== -->
+    <section id="gates" class="gate-footer">
+      <div class="gate-footer-left">
+        <div class="gate-footer-title">&#127947; Phase Gate Status &mdash; 9 / 9 Gates Passed</div>
+        <div class="gate-footer-sub">All microsoft-enterprise compliance gates cleared. Requirements phase is complete.</div>
+        <div class="gate-grid">
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Stakeholder sign-off</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Functional requirements complete</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Non-functional requirements complete</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Business rules defined</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Traceability to Phase 0</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Epics authored with acceptance criteria</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Priority tiers assigned (P0&ndash;P3)</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Security requirements included</div>
+          <div class="gate-item"><span class="gate-check">&#10003;</span> Phase 2 handoff documented</div>
+        </div>
+      </div>
+      <a href="#summary" class="cta-button">&#8594; Ready to advance to Phase 2: Design</a>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  function toggleDomain(header) {
+    const group = header.closest('.domain-group');
+    group.classList.toggle('open');
+  }
+
+  function toggleScenario(header) {
+    const scenario = header.closest('.scenario');
+    scenario.classList.toggle('open');
+  }
+
+  // Active sidebar link tracking
+  (function () {
+    const sections = document.querySelectorAll('section[id]');
+    const navLinks = document.querySelectorAll('.sidebar-nav li a');
+
+    function onScroll() {
+      let current = '';
+      sections.forEach(section => {
+        const top = section.getBoundingClientRect().top;
+        if (top <= 100) current = section.id;
+      });
+      navLinks.forEach(link => {
+        link.style.borderLeftColor = '';
+        link.style.color = '';
+        link.style.background = '';
+        if (link.getAttribute('href') === '#' + current) {
+          link.style.borderLeftColor = 'var(--color-blue)';
+          link.style.color = 'var(--color-text-primary)';
+          link.style.background = 'var(--color-bg)';
+        }
+      });
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+</script>
+
+</body>
+</html>

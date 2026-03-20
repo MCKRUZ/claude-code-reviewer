@@ -1,0 +1,23 @@
+{
+  "name": "claude-code-reviewer",
+  "version": "1.0.0",
+  "description": "Code review skill for Claude Code — explains AI-made changes as a cohesive story with cross-file connection mapping. Generates a self-contained HTML report.",
+  "author": {
+    "name": "Matt Kruczek",
+    "url": "https://github.com/MCKRUZ"
+  },
+  "homepage": "https://github.com/MCKRUZ/claude-code-reviewer",
+  "repository": "https://github.com/MCKRUZ/claude-code-reviewer",
+  "license": "MIT",
+  "category": "developer-tools",
+  "skills": "SKILL.md",
+  "commands": "commands/",
+  "keywords": [
+    "code-review",
+    "session-review",
+    "diff",
+    "narrative",
+    "html-report",
+    "change-tracking"
+  ]
+}

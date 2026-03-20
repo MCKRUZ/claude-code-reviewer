@@ -1,0 +1,82 @@
+version: "1.0"
+profile_id: "microsoft-enterprise"
+project_name: "claude-code-reviewer"
+created_at: "2026-03-19T00:00:00+00:00"
+
+current_phase: 9
+phase_name: "monitoring"
+sdlc_complete: true
+
+phases:
+  0:
+    name: discovery
+    status: completed
+    entered_at: "2026-03-19T00:00:00+00:00"
+    completed_at: "2026-03-19T00:00:00+00:00"
+    gate_results: {G1-integrity: passed, G2-completeness: passed}
+    artifacts: [constitution.md, problem-statement.md, success-criteria.md, constraints.md, phase1-handoff.md]
+  1:
+    name: requirements
+    status: completed
+    entered_at: "2026-03-19T00:00:00+00:00"
+    completed_at: "2026-03-19T00:00:00+00:00"
+    gate_results: {G1-integrity: passed, G2-completeness: passed, G4-compliance: passed}
+    artifacts: [requirements.md, non-functional-requirements.md, epics.md, phase2-handoff.md]
+  2:
+    name: design
+    status: completed
+    entered_at: "2026-03-19T00:00:00+00:00"
+    completed_at: "2026-03-19T00:00:00+00:00"
+    gate_results: {G1-integrity: passed, G2-completeness: passed, G4-compliance: passed}
+    artifacts: [design-doc.md, api-contracts.md, adrs/, adr-registry.md, phase3-handoff.md]
+  3:
+    name: planning
+    status: completed
+    entered_at: "2026-03-19T00:00:00+00:00"
+    completed_at: "2026-03-19T00:00:00+00:00"
+    gate_results: {G1-integrity: passed, G2-completeness: passed}
+    artifacts: [section-plans/, sprint-plan.md, risk-register.md, phase4-handoff.md]
+  4:
+    name: implementation
+    status: completed
+    entered_at: "2026-03-19T00:00:00+00:00"
+    completed_at: "2026-03-19T00:00:00+00:00"
+    gate_results: {G1-integrity: passed, G2-completeness: passed}
+    artifacts: [implementation-notes.md, phase5-handoff.md]
+  5:
+    name: quality
+    status: completed
+    entered_at: "2026-03-19T00:00:00+00:00"
+    completed_at: "2026-03-19T00:00:00+00:00"
+    gate_results: {G1-integrity: passed, G2-completeness: passed, G3-functional: passed, G4-token-overhead: pending}
+    artifacts: [security-review-report.md, code-review-report.md, quality-metrics.md, phase6-handoff.md]
+  6:
+    name: testing
+    status: completed
+    entered_at: "2026-03-20T00:00:00+00:00"
+    completed_at: "2026-03-20T00:00:00+00:00"
+    gate_results: {G1-core-execution: passed, G2-edge-cases: passed, G3-security: passed, G4-token-overhead: passed, G5-language-agnostic: passed, G6-offline-render: passed, G7-argument-parsing: passed, G8-wall-clock: advisory-pass}
+    artifacts: [test-plan.md, test-results.md, coverage-report.md, performance-analysis.md, phase7-handoff.md, fixtures/]
+  7:
+    name: documentation
+    status: completed
+    entered_at: "2026-03-20T00:00:00+00:00"
+    completed_at: "2026-03-20T00:00:00+00:00"
+    gate_results: {G1-readme: passed, G2-api-docs: passed, G3-runbook: passed, G4-adr-finalization: passed}
+    artifacts: [api-docs.md, phase8-handoff.md, README.md, RUNBOOK.md, adrs/ADR-008.md]
+  8:
+    name: deployment
+    status: completed
+    entered_at: "2026-03-20T00:00:00+00:00"
+    completed_at: "2026-03-20T00:00:00+00:00"
+    gate_results: {G1-staging-deployment: passed, G2-staging-smoke-tests: passed, G3-production-smoke-tests: pending-first-install, G4-rollback-documented: passed, G5-stakeholder-signoff: pending}
+    artifacts: [release-notes.md, deployment-checklist.md, smoke-test-results.md, phase9-handoff.md]
+  9:
+    name: monitoring
+    status: completed
+    entered_at: "2026-03-20T00:00:00+00:00"
+    completed_at: "2026-03-20T00:00:00+00:00"
+    gate_results: {G1-p0-observable: passed, G2-critical-alerts-defined: passed, G3-incident-playbook: passed, G4-retrospective: passed}
+    artifacts: [monitoring-config.md, alert-definitions.md, incident-response.md, project-retrospective.md]
+
+history: []

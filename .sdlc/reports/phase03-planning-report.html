@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phase 3: Planning — claude-code-reviewer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0f172a;
+    --surface:   #1e293b;
+    --border:    #334155;
+    --text:      #f1f5f9;
+    --muted:     #94a3b8;
+    --accent:    #3b82f6;
+    --green:     #22c55e;
+    --purple:    #a855f7;
+    --red:       #ef4444;
+    --orange:    #f97316;
+    --yellow:    #eab308;
+    --blue:      #38bdf8;
+    --sidebar-w: 232px;
+    --radius:    8px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: var(--sidebar-w);
+    min-width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    padding: 24px 0 24px;
+    flex-shrink: 0;
+  }
+
+  .sidebar-brand {
+    padding: 0 20px 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+
+  .sidebar-brand .project {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: 0.02em;
+  }
+
+  .sidebar-brand .phase-label {
+    font-size: 11px;
+    color: var(--purple);
+    font-weight: 600;
+    margin-top: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .nav-section-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    padding: 10px 20px 4px;
+  }
+
+  .nav-link {
+    display: block;
+    padding: 7px 20px;
+    font-size: 13px;
+    color: var(--muted);
+    text-decoration: none;
+    border-left: 2px solid transparent;
+    transition: color 0.15s, border-color 0.15s, background 0.15s;
+    line-height: 1.4;
+  }
+
+  .nav-link:hover {
+    color: var(--text);
+    background: rgba(59,130,246,0.08);
+    border-left-color: var(--accent);
+  }
+
+  .nav-link.sub {
+    padding-left: 32px;
+    font-size: 12px;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 16px 20px 0;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── Main ── */
+  .main {
+    flex: 1;
+    min-width: 0;
+    padding: 40px 48px 80px;
+    max-width: 960px;
+  }
+
+  /* ── Page Header ── */
+  .page-header {
+    margin-bottom: 48px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .breadcrumb {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .breadcrumb span {
+    color: var(--border);
+    margin: 0 6px;
+  }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .status-badge.completed {
+    background: rgba(34,197,94,0.15);
+    color: var(--green);
+    border: 1px solid rgba(34,197,94,0.3);
+  }
+
+  .status-badge .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .page-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+
+  .page-subtitle {
+    font-size: 16px;
+    color: var(--purple);
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+
+  .page-date {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* ── Sections ── */
+  .section {
+    margin-bottom: 56px;
+    scroll-margin-top: 24px;
+  }
+
+  .section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 20px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-title .icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .icon-purple { background: rgba(168,85,247,0.2); color: var(--purple); }
+  .icon-blue   { background: rgba(59,130,246,0.2);  color: var(--accent); }
+  .icon-green  { background: rgba(34,197,94,0.2);   color: var(--green);  }
+  .icon-orange { background: rgba(249,115,22,0.2);  color: var(--orange); }
+  .icon-red    { background: rgba(239,68,68,0.2);   color: var(--red);    }
+
+  /* ── Stat Cards ── */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 16px;
+  }
+
+  .stat-value {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .stat-card.accent-purple .stat-value { color: var(--purple); }
+  .stat-card.accent-blue   .stat-value { color: var(--accent); }
+  .stat-card.accent-red    .stat-value { color: var(--red); }
+  .stat-card.accent-green  .stat-value { color: var(--green); }
+
+  /* ── Summary box ── */
+  .summary-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--purple);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.7;
+    margin-bottom: 28px;
+  }
+
+  .summary-box strong {
+    color: var(--text);
+  }
+
+  /* ── Dependency Diagram ── */
+  .dep-diagram {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px 24px;
+    margin-bottom: 24px;
+    overflow-x: auto;
+  }
+
+  .dep-row {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-bottom: 0;
+    flex-wrap: nowrap;
+  }
+
+  .dep-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .dep-node {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+    white-space: nowrap;
+    min-width: 120px;
+    border: 1px solid var(--border);
+    line-height: 1.3;
+  }
+
+  .dep-node.blue {
+    background: rgba(59,130,246,0.12);
+    border-color: rgba(59,130,246,0.4);
+    color: var(--accent);
+  }
+
+  .dep-node.purple {
+    background: rgba(168,85,247,0.12);
+    border-color: rgba(168,85,247,0.4);
+    color: var(--purple);
+  }
+
+  .dep-node.green {
+    background: rgba(34,197,94,0.12);
+    border-color: rgba(34,197,94,0.4);
+    color: var(--green);
+  }
+
+  .dep-node.orange {
+    background: rgba(249,115,22,0.12);
+    border-color: rgba(249,115,22,0.4);
+    color: var(--orange);
+  }
+
+  .dep-node.red-kill {
+    background: rgba(239,68,68,0.12);
+    border-color: rgba(239,68,68,0.5);
+    color: var(--red);
+    position: relative;
+  }
+
+  .dep-arrow-h {
+    font-size: 18px;
+    color: var(--muted);
+    padding: 0 6px;
+    flex-shrink: 0;
+  }
+
+  .dep-arrow-v {
+    font-size: 18px;
+    color: var(--muted);
+    line-height: 1;
+    padding: 4px 0;
+    text-align: center;
+  }
+
+  /* ── Tables ── */
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  th {
+    background: rgba(51,65,85,0.6);
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    padding: 10px 14px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 11px 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text);
+    vertical-align: top;
+  }
+
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .id-badge {
+    font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  .id-blue   { background: rgba(59,130,246,0.15);  color: var(--accent); }
+  .id-green  { background: rgba(34,197,94,0.15);   color: var(--green);  }
+  .id-purple { background: rgba(168,85,247,0.15);  color: var(--purple); }
+  .id-orange { background: rgba(249,115,22,0.15);  color: var(--orange); }
+
+  .kill-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(239,68,68,0.2);
+    color: var(--red);
+    border: 1px solid rgba(239,68,68,0.4);
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+  }
+
+  .kill-row td { background: rgba(239,68,68,0.04); }
+
+  /* ── Section plan cards ── */
+  .plan-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin-bottom: 16px;
+  }
+
+  .plan-card.kill-gate {
+    border-color: rgba(239,68,68,0.35);
+    border-left: 3px solid var(--red);
+  }
+
+  .plan-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .plan-id {
+    font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+
+  .plan-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    margin-left: 10px;
+  }
+
+  .plan-title-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .model-chip {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .model-haiku  { background: rgba(249,115,22,0.15); color: var(--orange); border: 1px solid rgba(249,115,22,0.3); }
+  .model-sonnet { background: rgba(168,85,247,0.15); color: var(--purple); border: 1px solid rgba(168,85,247,0.3); }
+  .model-none   { background: rgba(51,65,85,0.4);    color: var(--muted);  border: 1px solid var(--border); }
+
+  .plan-summary {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 14px;
+    line-height: 1.6;
+  }
+
+  .plan-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 680px) {
+    .plan-cols { grid-template-columns: 1fr; }
+  }
+
+  .plan-col-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .criteria-list {
+    list-style: none;
+    padding: 0;
+  }
+
+  .criteria-list li {
+    font-size: 12.5px;
+    color: var(--text);
+    padding: 4px 0;
+    padding-left: 18px;
+    position: relative;
+    line-height: 1.5;
+  }
+
+  .criteria-list li::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 10px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .criteria-list li.kill-item::before { background: var(--red); }
+
+  .output-box {
+    background: rgba(15,23,42,0.6);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--green);
+    line-height: 1.5;
+  }
+
+  /* ── Path block ── */
+  .path-block {
+    background: rgba(15,23,42,0.5);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  .path-block:last-child { margin-bottom: 0; }
+
+  .path-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+  }
+
+  .path-label.primary { color: var(--accent); }
+  .path-label.fallback { color: var(--orange); }
+
+  .path-desc {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .path-desc strong { color: var(--text); }
+
+  /* ── Sprint callouts ── */
+  .callout {
+    display: flex;
+    gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    align-items: flex-start;
+  }
+
+  .callout-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .callout-num.blue   { background: rgba(59,130,246,0.2); color: var(--accent); }
+  .callout-num.red    { background: rgba(239,68,68,0.2);  color: var(--red);    }
+  .callout-num.purple { background: rgba(168,85,247,0.2); color: var(--purple); }
+  .callout-num.green  { background: rgba(34,197,94,0.2);  color: var(--green);  }
+
+  .callout-body {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .callout-body strong { color: var(--text); }
+
+  /* ── Checkboxes (DoD) ── */
+  .dod-list {
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 0;
+    margin-top: 20px;
+  }
+
+  .dod-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 18px;
+    border-bottom: 1px solid rgba(51,65,85,0.5);
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  .dod-item:last-child { border-bottom: none; }
+
+  .dod-checkbox {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-radius: 3px;
+    background: transparent;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  /* ── Risk table severity badges ── */
+  .sev-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .sev-p0 { background: rgba(239,68,68,0.2);   color: var(--red);    border: 1px solid rgba(239,68,68,0.3);   }
+  .sev-p1 { background: rgba(249,115,22,0.2);  color: var(--orange); border: 1px solid rgba(249,115,22,0.3);  }
+  .sev-p2 { background: rgba(234,179,8,0.2);   color: var(--yellow); border: 1px solid rgba(234,179,8,0.3);   }
+  .sev-p3 { background: rgba(56,189,248,0.2);  color: var(--blue);   border: 1px solid rgba(56,189,248,0.3);  }
+
+  /* ── Handoff section ── */
+  .decision-row {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 0;
+  }
+
+  .decision-key {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    background: rgba(51,65,85,0.3);
+  }
+
+  .decision-val {
+    font-size: 13px;
+    color: var(--text);
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  }
+
+  .decision-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+
+  .decision-table .decision-row:first-child .decision-key,
+  .decision-table .decision-row:first-child .decision-val {
+    border-top: none;
+  }
+
+  .open-items {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 24px;
+  }
+
+  .open-items-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .open-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 13px;
+    color: var(--text);
+    padding: 6px 0;
+    border-top: 1px solid rgba(51,65,85,0.5);
+    line-height: 1.5;
+  }
+
+  .open-item:first-of-type { border-top: none; }
+
+  .open-item-num {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: monospace;
+    min-width: 20px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .build-start {
+    background: rgba(34,197,94,0.08);
+    border: 1px solid rgba(34,197,94,0.3);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+
+  .build-start-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--green);
+    margin-bottom: 8px;
+  }
+
+  .build-start-text {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.6;
+    font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.7;
+  }
+
+  /* ── Utility ── */
+  code {
+    font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace;
+    font-size: 12px;
+    background: rgba(51,65,85,0.5);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--accent);
+  }
+
+  .text-muted  { color: var(--muted); }
+  .text-green  { color: var(--green); }
+  .text-red    { color: var(--red); }
+  .text-orange { color: var(--orange); }
+  .text-purple { color: var(--purple); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ SIDEBAR ═══════════ -->
+<nav class="sidebar">
+  <div class="sidebar-brand">
+    <div class="project">claude-code-reviewer</div>
+    <div class="phase-label">Phase 3: Planning</div>
+  </div>
+
+  <span class="nav-section-label">Navigation</span>
+  <a href="#overview"       class="nav-link">Overview</a>
+  <a href="#breakdown"      class="nav-link">Section Breakdown</a>
+  <a href="#section-plans"  class="nav-link">Section Plans</a>
+  <a href="#s001" class="nav-link sub">S-001: Core Scaffold</a>
+  <a href="#s002" class="nav-link sub">S-002: Change Discovery</a>
+  <a href="#s003" class="nav-link sub">S-003: Quick Narrative</a>
+  <a href="#s004" class="nav-link sub">S-004: HTML Template</a>
+  <a href="#s005" class="nav-link sub">S-005: Deep + Graph</a>
+  <a href="#sprint"         class="nav-link">Sprint Plan</a>
+  <a href="#risks"          class="nav-link">Risk Register</a>
+  <a href="#handoff"        class="nav-link">Phase 4 Handoff</a>
+
+  <div class="sidebar-footer">
+    Generated 2026-03-19 (revised)<br>
+    5 sections &bull; 6 risks
+  </div>
+</nav>
+
+<!-- ═══════════ MAIN ═══════════ -->
+<main class="main">
+
+  <!-- PAGE HEADER -->
+  <header class="page-header">
+    <div class="header-meta">
+      <span class="breadcrumb">claude-code-reviewer <span>/</span> .sdlc <span>/</span> reports</span>
+      <span class="status-badge completed"><span class="dot"></span>Completed</span>
+    </div>
+    <div class="page-title">claude-code-reviewer</div>
+    <div class="page-subtitle">Phase 3: Planning</div>
+    <div class="page-date">2026-03-19</div>
+  </header>
+
+
+  <!-- ── OVERVIEW ── -->
+  <section class="section" id="overview">
+    <h2 class="section-title">
+      <span class="icon icon-purple">01</span>
+      Overview
+    </h2>
+
+    <div class="summary-box">
+      Phase 3 produced a <strong>5-section implementation plan</strong> for the claude-code-reviewer Claude Code skill.
+      The implementation is <strong>pure markdown</strong> — zero scripts, zero external dependencies.
+      Key architectural insight: the <strong>real-time intent manifest</strong> (ADR-006) captures intent at write time,
+      making Quick mode narrative generation prose-writing around pre-structured data rather than re-inference.
+      The <strong>token kill gate applies to the fallback path only</strong> — the worst case where no manifest exists
+      and Haiku must re-analyse diffs. The primary manifest path is expected well under 5%.
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card accent-blue">
+        <div class="stat-value">5</div>
+        <div class="stat-label">Sections</div>
+      </div>
+      <div class="stat-card accent-purple">
+        <div class="stat-value">2</div>
+        <div class="stat-label">Token paths (primary manifest + fallback re-analysis)</div>
+      </div>
+      <div class="stat-card accent-red">
+        <div class="stat-value">1</div>
+        <div class="stat-label">Kill gate (fallback token overhead &le;10%)</div>
+      </div>
+      <div class="stat-card" style="">
+        <div class="stat-value" style="color: var(--orange);">6</div>
+        <div class="stat-label">Risks identified</div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ── SECTION BREAKDOWN ── -->
+  <section class="section" id="breakdown">
+    <h2 class="section-title">
+      <span class="icon icon-blue">02</span>
+      Section Breakdown
+    </h2>
+
+    <!-- Dependency diagram -->
+    <div class="dep-diagram">
+      <div style="display: flex; align-items: flex-start; gap: 0; flex-wrap: nowrap; overflow-x: auto;">
+
+        <!-- S-001 -->
+        <div class="dep-col">
+          <div class="dep-node blue">S-001<br>Core Scaffold</div>
+        </div>
+
+        <div class="dep-arrow-h" style="align-self: center;">&#8594;</div>
+
+        <!-- S-002 -->
+        <div class="dep-col">
+          <div class="dep-node purple">S-002<br>Change Discovery</div>
+        </div>
+
+        <div class="dep-arrow-h" style="align-self: center;">&#8594;</div>
+
+        <!-- S-003 + downstream -->
+        <div class="dep-col" style="align-items: flex-start; gap: 0;">
+          <div class="dep-node red-kill" style="border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.1); color: var(--red);">
+            S-003<br>Quick Narrative
+          </div>
+          <div class="dep-arrow-v" style="padding-left: 48px;">&#8595;</div>
+          <div class="dep-node orange" style="margin-left: 0;">
+            S-004<br>HTML Template
+          </div>
+          <div class="dep-arrow-v" style="padding-left: 48px;">&#8595;</div>
+          <div class="dep-node green">
+            S-005<br>Deep + Graph
+          </div>
+        </div>
+
+      </div>
+      <div style="margin-top: 14px; font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px;">
+        <span style="display:inline-block; width:12px; height:12px; border-radius:3px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.5);"></span>
+        S-003 kill gate applies to the <strong style="color: var(--red);">FALLBACK path</strong> (worst case — no manifest). Primary manifest path expected well under 5%.
+      </div>
+    </div>
+
+    <!-- Breakdown table -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Model</th>
+            <th>Key Gate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="id-badge id-blue">S-001</span></td>
+            <td>Core Skill Scaffold + Manifest Init</td>
+            <td><span class="text-muted">—</span></td>
+            <td>Installs; manifest instruction in SKILL.md</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge id-purple">S-002</span></td>
+            <td>Change Discovery (manifest-first)</td>
+            <td><span class="text-muted">—</span></td>
+            <td>Primary + fallback paths both tested</td>
+          </tr>
+          <tr class="kill-row">
+            <td><span class="id-badge" style="background: rgba(239,68,68,0.15); color: var(--red);">S-003</span></td>
+            <td>
+              Quick Mode Narrative (Haiku) <span class="kill-badge">KILL GATE</span>
+              <div style="font-size: 11px; color: var(--muted); margin-top: 4px; font-style: italic;">
+                Kill gate applies to FALLBACK path (worst case — no manifest). Primary path expected well under 5%.
+              </div>
+            </td>
+            <td><span class="model-chip model-haiku">Haiku</span></td>
+            <td><span class="text-red">Fallback &le;10% token overhead</span> <span class="kill-badge">KILL</span></td>
+          </tr>
+          <tr>
+            <td><span class="id-badge id-orange">S-004</span></td>
+            <td>HTML Report Template</td>
+            <td><span class="text-muted">—</span></td>
+            <td>Offline render pass</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge id-green">S-005</span></td>
+            <td>Deep Mode + Graph</td>
+            <td><span class="model-chip model-sonnet">Sonnet</span></td>
+            <td>&le;35% token overhead (SHOULD)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <!-- ── SECTION PLANS ── -->
+  <section class="section" id="section-plans">
+    <h2 class="section-title">
+      <span class="icon icon-purple">03</span>
+      Section Plans
+    </h2>
+
+    <!-- S-001 -->
+    <div class="plan-card" id="s001">
+      <div class="plan-card-header">
+        <div class="plan-title-group">
+          <span class="plan-id">S-001</span>
+          <span class="plan-name">Core Skill Scaffold + Manifest Init</span>
+        </div>
+        <span class="model-chip model-none">No model</span>
+      </div>
+      <p class="plan-summary">
+        Creates the installable plugin structure — <code>plugin.json</code>, <code>SKILL.md</code>, stub command files.
+        <code>/review-changes quick</code> invokes without error. <strong style="color: var(--text);">SKILL.md includes the manifest maintenance
+        instruction</strong> — Claude appends an intent entry to <code>.claude/.session-manifest.json</code> after each Edit/Write call.
+      </p>
+      <div class="plan-cols">
+        <div>
+          <div class="plan-col-label">Acceptance Criteria</div>
+          <ul class="criteria-list">
+            <li><code>/review-changes quick|deep</code> invoke without error</li>
+            <li><code>/end-session</code> invokes without error</li>
+            <li><code>plugin.json</code> is valid and declares all commands</li>
+            <li>SKILL.md instructs Claude to maintain <code>.session-manifest.json</code></li>
+            <li>Stop hook syntax prototyped and documented</li>
+          </ul>
+        </div>
+        <div>
+          <div class="plan-col-label">Output</div>
+          <div class="output-box">
+            Invocable skill structure<br>
+            + manifest maintenance<br>
+            instruction in SKILL.md<br>
+            consumed by S-002
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- S-002 -->
+    <div class="plan-card" id="s002">
+      <div class="plan-card-header">
+        <div class="plan-title-group">
+          <span class="plan-id">S-002</span>
+          <span class="plan-name">Change Discovery (manifest-first)</span>
+        </div>
+        <span class="model-chip model-none">No model</span>
+      </div>
+      <p class="plan-summary">
+        Two-path design for change discovery. Both paths produce the same output schema so downstream sections are path-agnostic.
+      </p>
+
+      <div style="margin-bottom: 14px;">
+        <div class="path-block">
+          <div class="path-label primary">Primary Path — Manifest Present</div>
+          <div class="path-desc">
+            Reads <code>.claude/.session-manifest.json</code> — intent and grouping are pre-known.
+            Retrieves diffs from tool call history to enrich each entry. Fast and low-overhead.
+          </div>
+        </div>
+        <div class="path-block">
+          <div class="path-label fallback">Fallback Path — No Manifest</div>
+          <div class="path-desc">
+            Scans tool call history for Edit/Write calls, extracts change list,
+            infers intent via re-analysis. Handles all edge cases (dedup, sensitive files, non-git projects).
+          </div>
+        </div>
+      </div>
+
+      <div class="plan-cols">
+        <div>
+          <div class="plan-col-label">Acceptance Criteria</div>
+          <ul class="criteria-list">
+            <li>Primary path: manifest entries drive grouping correctly</li>
+            <li>Fallback path: 3 Edit + 1 Write &rarr; manifest with 4 entries (deduped by file)</li>
+            <li>No changes &rarr; clean exit, no file written</li>
+            <li>Sensitive files excluded, each noted in report</li>
+            <li>Non-git project &rarr; no error surfaced</li>
+            <li>Both paths produce identical output schema</li>
+          </ul>
+        </div>
+        <div>
+          <div class="plan-col-label">Output</div>
+          <div class="output-box">
+            Change manifest<br>
+            {filepath, status,<br>
+            &nbsp;intent, group,<br>
+            &nbsp;tool_diff, git_diff}[]
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- S-003 (kill gate) -->
+    <div class="plan-card kill-gate" id="s003">
+      <div class="plan-card-header">
+        <div class="plan-title-group">
+          <span class="plan-id" style="color: var(--red);">S-003</span>
+          <span class="plan-name">Quick Mode Narrative</span>
+          <span class="kill-badge">KILL GATE (FALLBACK)</span>
+        </div>
+        <span class="model-chip model-haiku">Haiku</span>
+      </div>
+      <p class="plan-summary">
+        Two-path narrative generation. Groups changes by intent, generates chapter-by-chapter story with inline diffs
+        and connection table using Haiku. Kill gate measured on the fallback path — the worst case.
+      </p>
+
+      <div style="margin-bottom: 14px;">
+        <div class="path-block">
+          <div class="path-label primary">Primary Path — Manifest Data</div>
+          <div class="path-desc">
+            Haiku writes prose around <strong>pre-structured manifest data</strong> — intent already captured,
+            grouping already known. Task is prose-writing, not re-inference.
+            Estimated: <strong>~150 tokens</strong>. Expected well under 5% overhead.
+          </div>
+        </div>
+        <div class="path-block" style="border-color: rgba(239,68,68,0.25);">
+          <div class="path-label fallback">Fallback Path — Re-analysis from Diffs</div>
+          <div class="path-desc">
+            Haiku infers intent from raw diffs with no manifest context.
+            Estimated: <strong>~500–800 tokens</strong>.
+            <strong style="color: var(--red);">KILL GATE applies here</strong> — fallback must remain &le;10% overhead on a 5-file session.
+          </div>
+        </div>
+      </div>
+
+      <div class="plan-cols">
+        <div>
+          <div class="plan-col-label">Acceptance Criteria</div>
+          <ul class="criteria-list">
+            <li>5-file session with 3 causal groups &rarr; 3 chapters (not 5)</li>
+            <li>Each chapter heading describes intent, not filename</li>
+            <li>Primary path: &lt;5% token overhead (expected)</li>
+            <li class="kill-item"><strong style="color:var(--red);">Fallback path: &le;10% token overhead on 5-file session (KILL GATE)</strong></li>
+            <li>Measure BOTH paths; gate applies to fallback</li>
+            <li>Connection table has correct cross-file relationships</li>
+          </ul>
+        </div>
+        <div>
+          <div class="plan-col-label">Output</div>
+          <div class="output-box">
+            Narrative block<br>
+            {session_arc,<br>
+            &nbsp;chapters[],<br>
+            &nbsp;connection_table[]}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- S-004 -->
+    <div class="plan-card" id="s004">
+      <div class="plan-card-header">
+        <div class="plan-title-group">
+          <span class="plan-id" style="color: var(--orange);">S-004</span>
+          <span class="plan-name">HTML Report Template</span>
+        </div>
+        <span class="model-chip model-none">No model</span>
+      </div>
+      <p class="plan-summary">
+        Self-contained HTML/CSS report template. All CSS inlined, no CDN, renders offline. Story chapters with
+        interwoven inline diffs.
+      </p>
+      <div class="plan-cols">
+        <div>
+          <div class="plan-col-label">Acceptance Criteria</div>
+          <ul class="criteria-list">
+            <li>Zero <code>&lt;link&gt;</code> tags, zero CDN references, zero <code>@import url()</code></li>
+            <li>Diff snippets: additions green, removals red</li>
+            <li>Readable with JavaScript disabled</li>
+            <li><code>.claude/reviews/</code> gitignore auto-append on first run</li>
+          </ul>
+        </div>
+        <div>
+          <div class="plan-col-label">Output</div>
+          <div class="output-box">
+            .claude/reviews/<br>
+            YYYYMMDD-HHMMSS<br>
+            -review.html
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- S-005 -->
+    <div class="plan-card" id="s005">
+      <div class="plan-card-header">
+        <div class="plan-title-group">
+          <span class="plan-id" style="color: var(--green);">S-005</span>
+          <span class="plan-name">Deep Mode Narrative + Graph</span>
+        </div>
+        <span class="model-chip model-sonnet">Sonnet</span>
+      </div>
+      <p class="plan-summary">
+        Extends pipeline with method-level commentary, trade-offs, and SVG dependency graph for
+        <code>/review-changes deep</code>.
+      </p>
+      <div class="plan-cols">
+        <div>
+          <div class="plan-col-label">Acceptance Criteria</div>
+          <ul class="criteria-list">
+            <li>Each chapter includes method detail + trade-offs</li>
+            <li>SVG graph renders correctly &le;15 files</li>
+            <li>&gt;15 files: graceful fallback to connection table</li>
+            <li>&le;35% token overhead on 5-file session (SHOULD)</li>
+          </ul>
+        </div>
+        <div>
+          <div class="plan-col-label">Output</div>
+          <div class="output-box">
+            Extended narrative<br>
+            + graph_data for<br>
+            HTML template
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ── SPRINT PLAN ── -->
+  <section class="section" id="sprint">
+    <h2 class="section-title">
+      <span class="icon icon-green">04</span>
+      Sprint Plan
+    </h2>
+
+    <div style="margin-bottom: 20px;">
+      <div class="plan-col-label" style="margin-bottom: 12px;">Sprint Rules</div>
+
+      <div class="callout">
+        <div class="callout-num blue">1</div>
+        <div class="callout-body">
+          <strong>Test with real sessions</strong> — use this SDLC project's own sessions as test data.
+        </div>
+      </div>
+
+      <div class="callout">
+        <div class="callout-num red">2</div>
+        <div class="callout-body">
+          <strong>Token overhead is primary risk</strong> — measure BOTH paths in S-003: primary (manifest)
+          and fallback (no manifest). Kill gate is on the fallback. Measure early, not late.
+        </div>
+      </div>
+
+      <div class="callout">
+        <div class="callout-num purple">3</div>
+        <div class="callout-body">
+          <strong>SVG graph is P1</strong> — connection table is the fallback; don't block on graph quality.
+        </div>
+      </div>
+
+      <div class="callout">
+        <div class="callout-num green">4</div>
+        <div class="callout-body">
+          <strong>One section per session</strong> — each section plan is a full working session minimum.
+        </div>
+      </div>
+    </div>
+
+    <div class="plan-col-label">Definition of Done</div>
+    <ul class="dod-list">
+      <li class="dod-item"><span class="dod-checkbox"></span>All 5 sections implemented and passing acceptance criteria</li>
+      <li class="dod-item"><span class="dod-checkbox"></span>Token overhead: Quick fallback &le;10%, Quick primary &lt;5%, Deep &le;35%</li>
+      <li class="dod-item"><span class="dod-checkbox"></span>Report renders offline in Chrome and Firefox</li>
+      <li class="dod-item"><span class="dod-checkbox"></span>No sensitive file content in any report</li>
+      <li class="dod-item"><span class="dod-checkbox"></span>Both manifest path and fallback path tested</li>
+      <li class="dod-item"><span class="dod-checkbox"></span><code>/review-changes quick</code> and deep both work end-to-end</li>
+      <li class="dod-item"><span class="dod-checkbox"></span><code>/end-session</code> delegates to quick mode correctly</li>
+      <li class="dod-item"><span class="dod-checkbox"></span><code>.claude/reviews/</code> gitignore append works on first run</li>
+      <li class="dod-item"><span class="dod-checkbox"></span>Stop hook syntax documented</li>
+    </ul>
+  </section>
+
+
+  <!-- ── RISK REGISTER ── -->
+  <section class="section" id="risks">
+    <h2 class="section-title">
+      <span class="icon icon-red">05</span>
+      Risk Register
+    </h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Risk</th>
+            <th>Severity</th>
+            <th>Mitigation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="kill-row">
+            <td><span class="id-badge" style="background:rgba(239,68,68,0.15);color:var(--red);">R-001</span></td>
+            <td>
+              Token overhead exceeds 10% on fallback path
+              <div style="font-size: 11px; color: var(--muted); margin-top: 3px;">
+                Primary manifest path expected well under 5%; fallback is worst case.
+              </div>
+            </td>
+            <td><span class="sev-badge sev-p0">P0</span></td>
+            <td>Measure both paths after S-003. If fallback &gt;10%, rework Haiku re-analysis prompt or increase diff compression.</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge" style="background:rgba(249,115,22,0.15);color:var(--orange);">R-002</span></td>
+            <td>Haiku quality insufficient for cross-file detection</td>
+            <td><span class="sev-badge sev-p1">P1</span></td>
+            <td>Test with real multi-file diffs; Sonnet escalation path</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge" style="background:rgba(234,179,8,0.15);color:var(--yellow);">R-003</span></td>
+            <td>SVG graph too complex for v1</td>
+            <td><span class="sev-badge sev-p2">P2</span></td>
+            <td>Connection table fallback; defer graph to v1.1</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge" style="background:rgba(234,179,8,0.15);color:var(--yellow);">R-004</span></td>
+            <td>Context compaction misses early session edits</td>
+            <td><span class="sev-badge sev-p2">P2</span></td>
+            <td>Compaction warning banner; git diff partial mitigation</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge" style="background:rgba(56,189,248,0.15);color:var(--blue);">R-005</span></td>
+            <td>Stop hook syntax unverifiable</td>
+            <td><span class="sev-badge sev-p3">P3</span></td>
+            <td>Document best-effort; not a v1 blocker</td>
+          </tr>
+          <tr>
+            <td><span class="id-badge" style="background:rgba(234,179,8,0.15);color:var(--yellow);">R-006</span></td>
+            <td>Deep mode token overhead &gt;35%</td>
+            <td><span class="sev-badge sev-p2">P2</span></td>
+            <td>Reduce verbosity; SHOULD not KILL</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <!-- ── PHASE 4 HANDOFF ── -->
+  <section class="section" id="handoff">
+    <h2 class="section-title">
+      <span class="icon icon-blue">06</span>
+      Phase 4 Handoff
+    </h2>
+
+    <div class="plan-col-label" style="margin-bottom: 10px;">Key Decisions</div>
+    <div class="decision-table">
+      <div class="decision-row">
+        <div class="decision-key">Change source</div>
+        <div class="decision-val">Tool call history + optional git diff</div>
+      </div>
+      <div class="decision-row">
+        <div class="decision-key">Intent manifest</div>
+        <div class="decision-val">.claude/.session-manifest.json (primary narrative source) — ADR-006</div>
+      </div>
+      <div class="decision-row">
+        <div class="decision-key">Quick model</div>
+        <div class="decision-val">claude-haiku-4-5-20251001</div>
+      </div>
+      <div class="decision-row">
+        <div class="decision-key">Deep model</div>
+        <div class="decision-val">claude-sonnet-4-6</div>
+      </div>
+      <div class="decision-row">
+        <div class="decision-key">Implementation form</div>
+        <div class="decision-val">Pure markdown skill</div>
+      </div>
+      <div class="decision-row">
+        <div class="decision-key">Output location</div>
+        <div class="decision-val">.claude/reviews/YYYYMMDD-HHMMSS-review.html</div>
+      </div>
+      <div class="decision-row">
+        <div class="decision-key">Auto-mode</div>
+        <div class="decision-val">/end-session default, Stop hook opt-in</div>
+      </div>
+    </div>
+
+    <div class="open-items">
+      <div class="open-items-title">Open Items Entering Phase 4</div>
+      <div class="open-item">
+        <span class="open-item-num">1.</span>
+        <span>Stop hook syntax — prototype in S-001</span>
+      </div>
+      <div class="open-item">
+        <span class="open-item-num">2.</span>
+        <span>Token overhead baseline — establish during S-003; measure both manifest and fallback paths</span>
+      </div>
+      <div class="open-item">
+        <span class="open-item-num">3.</span>
+        <span><code>.gitignore</code> append — implement in S-004</span>
+      </div>
+      <div class="open-item">
+        <span class="open-item-num">4.</span>
+        <span>SVG graph layout — fixed left-to-right; revisit if unreadable</span>
+      </div>
+    </div>
+
+    <div class="build-start">
+      <div class="build-start-label">Build Start Instruction</div>
+      <div class="build-start-text">
+        Start with S-001. Create plugin.json, SKILL.md, stub command files.<br>
+        Add manifest maintenance instruction to SKILL.md.<br>
+        Verify `/review-changes quick` invokes without error.
+      </div>
+    </div>
+  </section>
+
+
+  <!-- FOOTER -->
+  <footer>
+    Phase 3: Planning &mdash; Completed 2026-03-19 (revised) &nbsp;&bull;&nbsp;
+    5 sections planned &nbsp;&bull;&nbsp; 2 token paths &nbsp;&bull;&nbsp;
+    Next: Phase 4 Implementation
+  </footer>
+
+</main>
+</body>
+</html>
